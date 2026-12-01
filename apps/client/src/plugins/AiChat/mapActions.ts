@@ -20,6 +20,7 @@ import type {
   DownloadFormat,
   DrawnItems,
   FeatureSet,
+  McpResultEvent,
   Preset,
   ResultAction,
   SearchSource,
@@ -237,22 +238,39 @@ export class MapActions {
   }
 
   /**
-   * @summary Hand the results to the module named in the action, which shows
-   * them under the answer and on the map.
+   * @summary Hand a result of a server with `client` exposure to its module.
+   * The model was told it is shown, so a missing module gets a notice.
    */
-  #showResult(
-    { module: id, items }: ResultAction,
+  receiveMcpResult(
+    event: McpResultEvent,
     answerId: number,
     signal: AbortSignal
   ): void {
+    const module = this.#moduleFor(event.server, answerId);
+    module?.receive?.(
+      event,
+      this.#answerHandle(event.server, answerId, signal)
+    );
+  }
+
+  /** The module of that id, or null with a notice under the answer */
+  #moduleFor(id: string, answerId: number): ModuleInstance | null {
     const module = this.#modules.get(id);
     if (module === undefined) {
       // A newer Backend can have servers that this client has no module for
       console.warn("AiChat: no module for", id);
       this.#store.addNotice(answerId, UI_STRINGS.eventFailed);
-      return;
+      return null;
     }
-    const answer: AnswerHandle = {
+    return module;
+  }
+
+  #answerHandle(
+    id: string,
+    answerId: number,
+    signal: AbortSignal
+  ): AnswerHandle {
+    return {
       id: answerId,
       signal,
       notice: (text) => this.#store.addNotice(answerId, text),
@@ -265,6 +283,22 @@ export class MapActions {
           modules: { ...modules, [id]: data },
         })),
     };
+  }
+
+  /**
+   * @summary Hand the results to the module named in the action, which shows
+   * them under the answer and on the map.
+   */
+  #showResult(
+    { module: id, items }: ResultAction,
+    answerId: number,
+    signal: AbortSignal
+  ): void {
+    const module = this.#moduleFor(id, answerId);
+    if (module === null) {
+      return;
+    }
+    const answer = this.#answerHandle(id, answerId, signal);
     module.show(items, answer).catch((error: unknown) => {
       if (!signal.aborted) {
         console.error(

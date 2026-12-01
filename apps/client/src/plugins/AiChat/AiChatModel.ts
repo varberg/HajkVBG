@@ -263,7 +263,7 @@ export default class AiChatModel {
         break;
       }
       case "mcp_result":
-        // Not sent yet: Backend turns off servers with `client` exposure
+        this.#actions.receiveMcpResult(event, answerId, signal);
         break;
       default:
         // A newer Backend can send events that this client doesn't know

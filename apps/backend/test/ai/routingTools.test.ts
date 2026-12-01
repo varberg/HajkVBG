@@ -19,6 +19,8 @@ import { McpResultStore } from "../../server/apis/v2/services/ai/mcp/mcpResults.
 import { representativePoint } from "../../server/apis/v2/services/ai/features/points.ts";
 import { sridOf } from "../../server/apis/v2/services/ai/mcp/servers/routing/location.ts";
 import { readModuleText } from "../../server/apis/v2/services/ai/mcp/modulePrompt.ts";
+import { createExtension } from "../../server/apis/v2/services/ai/mcp/module.ts";
+import { routing } from "../../server/apis/v2/services/ai/mcp/servers/routing/index.ts";
 import { buildRoutingTools } from "../../server/apis/v2/services/ai/mcp/servers/routing/routingTools.ts";
 import type { ShownRoute } from "../../server/apis/v2/services/ai/mcp/servers/routing/types.ts";
 import { createRegistry } from "../../server/apis/v2/services/ai/tools.ts";
@@ -673,6 +675,109 @@ describe("show_route", () => {
       ["m9", "m1"]
     );
     assert.equal(shown.events.length, 0);
+  });
+});
+
+describe("client exposure", () => {
+  async function clientSetup() {
+    const { server, calls } = fakeServer();
+    const hidden = { ...server, exposure: "client" as const };
+    const tools = buildRoutingTools(hidden, toolList(), () => 0);
+    const registry = createRegistry([
+      { name: "routing", load: async () => ({ tools, prompt: "" }) },
+    ]);
+    await registry.refresh();
+    const ctx = context();
+    const run = async (name: string, input: unknown) => {
+      const result = await registry.run(name, input, ctx);
+      return { ...result, result: JSON.parse(result.content) };
+    };
+    return { tools, calls, run };
+  }
+
+  test("keeps only the tools whose results the user can see, with Hajk's descriptions", async () => {
+    const { tools } = await clientSetup();
+    assert.deepEqual(
+      tools.map((tool) => tool.name),
+      [
+        "route",
+        "multi_stop_route",
+        "reachable_within",
+        "line_info",
+        "nearest_stops",
+        "show_route",
+      ]
+    );
+    const server = toolList().map((tool) => tool.description);
+    for (const tool of tools) {
+      assert.ok(!server.includes(tool.description), tool.name);
+      assert.ok(!tool.description.includes("Varberg"), tool.name);
+    }
+  });
+
+  test("gives the model only a resultId, and the whole result to the browser", async () => {
+    const { run } = await clientSetup();
+    const { result, events, content } = await run("route", routeInput());
+    assert.deepEqual(result, { resultId: "m1", shown: true });
+    assert.ok(!content.includes("Västra vägen"));
+    assert.equal(events.length, 1);
+    const event = events[0];
+    assert.ok(event.type === "mcp_result");
+    assert.equal(event.server, "routing");
+    assert.equal(event.result.minutes, 12.5);
+  });
+
+  test("hides the server's error text", async () => {
+    const { server } = fakeServer(() => ({
+      isError: true,
+      text: "point 1 is 26.1 km from the nearest road",
+    }));
+    const [route] = buildRoutingTools(
+      { ...server, exposure: "client" },
+      toolList()
+    );
+    await assert.rejects(Promise.resolve(route.run(routeInput(), context())), {
+      message: "The tool failed.",
+    });
+  });
+
+  test("still shows the results with show_route, which tells the model only counts", async () => {
+    const { run } = await clientSetup();
+    await run("route", routeInput());
+    const { result, events } = await run("show_route", show("m1"));
+    assert.deepEqual(result, { shown: 1, rejected: [] });
+    assert.equal(shownRoute(events).url, `${URL_BASE}/1?srid=3007`);
+  });
+
+  test("uses prompt.client.md without the server's instructions", async () => {
+    let asked = false;
+    const extension = createExtension(
+      routing,
+      {
+        name: "routing",
+        url: "http://127.0.0.1:1/mcp",
+        token: "token",
+        timeoutMs: 1000,
+        exposure: "client",
+        tools: null,
+      },
+      () => ({
+        listTools: async () => toolList(),
+        getInstructions: async () => {
+          asked = true;
+          return snapshot().instructions;
+        },
+        call: async () => ({ structured: null, text: "", isError: false }),
+      })
+    );
+    const { prompt } = await extension.load();
+    const dir = new URL(
+      "../../server/apis/v2/services/ai/mcp/servers/routing/",
+      import.meta.url
+    );
+    assert.equal(prompt, readModuleText(dir).clientPrompt);
+    assert.equal(asked, false);
+    assert.ok(!prompt.includes("geometry_url"));
   });
 });
 

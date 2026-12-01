@@ -115,6 +115,19 @@ export type FeatureAction =
   | { action: "show_features"; collections: FeatureSet[] }
   | { action: "clear_features" };
 
+/**
+ * A result of an MCP server with `client` exposure, which the model never
+ * sees. It goes to the chat module whose id is `server`, see modules/types.ts.
+ */
+export interface McpResultEvent {
+  type: "mcp_result";
+  server: string;
+  tool: string;
+  /** What the model can refer to it by, such as in show_result */
+  resultId: string;
+  result: Record<string, unknown>;
+}
+
 /** Results for the chat module named `module`, see modules/types.ts */
 export type ResultAction = {
   action: "show_result";
@@ -132,15 +145,7 @@ export type ChatEvent =
   | { type: "layers"; items: PresentedLayer[] }
   | { type: "suggestions"; items: string[] }
   | ({ type: "action" } & ChatAction)
-  // From an MCP server with `client` exposure. Backend turns those servers off
-  // for now, see readMcpExtensions, so nothing shows it yet.
-  | {
-      type: "mcp_result";
-      server: string;
-      tool: string;
-      resultId: string;
-      result: Record<string, unknown>;
-    }
+  | McpResultEvent
   | { type: "done"; truncated: boolean }
   | { type: "error"; code: string; message: string };
 

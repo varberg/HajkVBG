@@ -85,8 +85,11 @@ write, so the design is about what it can _see_ and what it can _do_.
   answers without images and with web links only.
 - **MCP exposure.** `AI_<NAME>_MCP_EXPOSURE` decides whether results may reach
   the model. Anything but `model` means `client`, which fails closed. Every
-  bridged result passes `mcp/exposure.ts`. `client` servers are kept off for
-  now, as the browser can't show their results yet.
+  bridged result passes `mcp/exposure.ts`. With `client`, the model gets only
+  `{ resultId, shown: true }`, error texts become "The tool failed." and
+  nothing of the result is logged. The result goes to the browser as an
+  `mcp_result` event. Only a module that lists `client` in its `exposures`
+  can run so, as every tool needs a description from Hajk. Routing can.
 - **No personal numbers.** Swedish personal and coordination numbers in the
   question and in drawing titles are masked with `x` (`personalNumbers.ts`).
   Client masks them too, this is for callers without it. Tool results aren't
@@ -140,8 +143,8 @@ built-in tools come first and extensions are appended in a fixed order.
 ### Adding an MCP server
 
 There are two ways. Both start in `.env`: a server named `<name>` is on when
-`AI_<NAME>_MCP_URL` and `AI_<NAME>_MCP_TOKEN` are set, and for now it also
-needs `AI_<NAME>_MCP_EXPOSURE=model` (see the security model). The names are
+`AI_<NAME>_MCP_URL` and `AI_<NAME>_MCP_TOKEN` are set. A server without a
+module also needs `AI_<NAME>_MCP_EXPOSURE=model` (see the security model). The names are
 found by scanning the environment, so there is no list to add it to. The env
 `<NAME>`, the module's `name`, the `module` of its `show_result` events and the
 client module's `id` are the same string, in lower case, such as `routing`.
@@ -169,13 +172,18 @@ or cards under the answer:
 1. Add `mcp/servers/<name>/index.ts` exporting a `McpModule` (`mcp/module.ts`):
    its `name`, its `dir` (`new URL(".", import.meta.url)`), the `exposures` it
    works with, and `buildTools(server, available)`, which turns the server's
-   tool list into the chat's tools. Without `buildTools` the generic bridging
+   tool list into the chat's tools. To take `client` exposure, give every
+   bridged tool a `description` when `server.exposure` is `client`. Without `buildTools` the generic bridging
    is used. List it in `MODULES` in `mcp/servers/index.ts`.
 2. Put Hajk's rules for its tools in `prompt.md` in the same folder, and what
-   the model should say while the server is down in `unavailable.md`. Both are
+   the model should say while the server is down in `unavailable.md`. With
+   `client` exposure `prompt.client.md` is used instead, if there is one, and
+   the server's own instructions are left out. Both are
    read at startup, and `npm run compile` ships them.
 3. To show results in the browser, have a tool return a `show_result` event
    with `module: "<name>"` and add a client module, see the client README.
+   With `client` exposure each result also reaches that module as an
+   `mcp_result` event.
 
 A module imports the chat only through `mcp/moduleApi.ts` (`bridgeTool`,
 `callMcp`, `ToolError`, the feature geometry helpers and the types). A lint

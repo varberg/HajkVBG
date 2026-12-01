@@ -161,6 +161,9 @@ of its tools in `toolStatus`, and `create({ map, app })`, which gives one
   `answer` handle it can add a notice, `setCard` (what its `AnswerCards`
   shows under the answer, kept in `ChatMessage.modules[id]`) and `setDrawn`
   (what it drew, kept in `DrawnItems.modules[id]` for the downloads).
+- `receive(event, answer)` is optional, and gets each result of its server
+  with `client` exposure as an `mcp_result` event, which the model never sees.
+  Routing doesn't need it, as show_route sends what it shows.
 - `clear()` removes what it drew, as for a new conversation or
   `clear_features`.
 - `AnswerCards`, `downloads(drawn)` and `exportFeatures(drawn, format)` are
@@ -241,6 +244,5 @@ answers have replaced it on the map. What the modules drew comes from their
   to a cloud model. Swedish personal and coordination numbers in a question or
   a drawing's title are masked with `x` before they're sent
   (`personalNumbers.ts`, kept the same as Backend's), and the question tells
-  the user in red. MCP servers with `client` exposure would keep results away
-  from the model. The `mcp_result` event exists for that, but Backend keeps such
-  servers off until the client can show their results.
+  the user in red. MCP servers with `client` exposure keep results away from the model: those
+  arrive as `mcp_result` events and go to the module named by their `server`.

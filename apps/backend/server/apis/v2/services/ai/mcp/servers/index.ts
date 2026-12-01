@@ -38,14 +38,6 @@ export function readMcpExtensions(
       );
       continue;
     }
-    // The model would be told that a result was shown, but the client doesn't
-    // show `mcp_result` events yet, see bridgeTool. Kept off until it does.
-    if (config.exposure === "client") {
-      logger.error(
-        `The ${name} MCP server is off: ${setting}_EXPOSURE is "client", and the chat can't show such results yet.`
-      );
-      continue;
-    }
     const module = modules.find((m) => m.name === name) ?? genericModule(name);
     try {
       extensions.push(createExtension(module, config));

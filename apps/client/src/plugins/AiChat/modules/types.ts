@@ -3,7 +3,7 @@ import type { ComponentType } from "react";
 import type Feature from "ol/Feature";
 import type OlMap from "ol/Map";
 
-import type { AiChatApp, DownloadFormat } from "../types";
+import type { AiChatApp, DownloadFormat, McpResultEvent } from "../types";
 
 /**
  * What a module may do with the answer it shows something for. The two
@@ -26,6 +26,12 @@ export interface AnswerHandle {
 export interface ModuleInstance {
   /** Show the items of a `show_result` event for this module */
   show(items: Record<string, unknown>[], answer: AnswerHandle): Promise<void>;
+  /**
+   * A result of its server with `client` exposure, sent as soon as a tool
+   * returns it. The model never sees it. Without this, such results are only
+   * shown through `show`, as routing does with show_route.
+   */
+  receive?(event: McpResultEvent, answer: AnswerHandle): void;
   /** Remove what it drew on the map, as for a new conversation */
   clear(): void;
   /** What it shows under an answer, from what it gave `setCard` */

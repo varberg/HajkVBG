@@ -56,9 +56,7 @@ const tool = (name: string, readOnly: boolean | null = true): McpToolInfo => ({
     properties: { q: { type: "string" } },
     required: ["q"],
   },
-  ...(readOnly === null
-    ? {}
-    : { annotations: { readOnlyHint: readOnly } }),
+  ...(readOnly === null ? {} : { annotations: { readOnlyHint: readOnly } }),
 });
 
 type Answer = () => Partial<McpCallResult>;
@@ -159,7 +157,9 @@ describe("module or generic", () => {
   test("keeps a server with client exposure off", () => {
     const env = settings("WEATHER", { AI_WEATHER_MCP_EXPOSURE: "client" });
     assert.deepEqual(readMcpExtensions(env, []), []);
-    assert.ok(logged.some((line) => line.includes("can't show such results")));
+    assert.ok(
+      logged.some((line) => line.includes("AI_WEATHER_MCP_EXPOSURE=model"))
+    );
   });
 
   test("refuses an exposure that the module doesn't take", () => {

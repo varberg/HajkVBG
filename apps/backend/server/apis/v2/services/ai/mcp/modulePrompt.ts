@@ -12,6 +12,11 @@ export const MAX_SERVER_INSTRUCTIONS = 8000;
 export interface ModuleText {
   /** How the chat uses the server's tools, from `prompt.md` */
   prompt: string | null;
+  /**
+   * The same with `client` exposure, where the model never sees a result,
+   * from `prompt.client.md`. Falls back to `prompt`.
+   */
+  clientPrompt: string | null;
   /** In the prompt while the server can't be reached, from `unavailable.md` */
   unavailable: string | null;
 }
@@ -28,14 +33,15 @@ function readOptional(file: string): string | null {
 }
 
 /**
- * @summary Read the `prompt.md` and `unavailable.md` of a module's folder.
- * Both are optional. Read once, at startup, as they ship with the code.
+ * @summary Read the `prompt.md`, `prompt.client.md` and `unavailable.md` of a
+ * module's folder. All are optional. Read once, at startup, as they ship with the code.
  * @param dir A path, or a file URL such as `new URL(".", import.meta.url)`
  */
 export function readModuleText(dir: string | URL): ModuleText {
   const folder = dir instanceof URL ? fileURLToPath(dir) : dir;
   return {
     prompt: readOptional(path.join(folder, "prompt.md")),
+    clientPrompt: readOptional(path.join(folder, "prompt.client.md")),
     unavailable: readOptional(path.join(folder, "unavailable.md")),
   };
 }

@@ -96,19 +96,20 @@ describe("readModuleText", () => {
   test("reads and trims prompt.md and unavailable.md", () => {
     fs.writeFileSync(path.join(dir, "prompt.md"), "\nRules.\n\n");
     fs.writeFileSync(path.join(dir, "unavailable.md"), "Down.\n");
+    fs.writeFileSync(path.join(dir, "prompt.client.md"), "Hidden rules.\n");
     assert.deepEqual(readModuleText(dir), {
       prompt: "Rules.",
+      clientPrompt: "Hidden rules.",
       unavailable: "Down.",
     });
   });
 
   test("gives null for missing or empty files", () => {
     fs.rmSync(path.join(dir, "prompt.md"));
+    fs.rmSync(path.join(dir, "prompt.client.md"));
     fs.writeFileSync(path.join(dir, "unavailable.md"), "  \n");
-    assert.deepEqual(readModuleText(dir), { prompt: null, unavailable: null });
-    assert.deepEqual(readModuleText(path.join(dir, "missing")), {
-      prompt: null,
-      unavailable: null,
-    });
+    const none = { prompt: null, clientPrompt: null, unavailable: null };
+    assert.deepEqual(readModuleText(dir), none);
+    assert.deepEqual(readModuleText(path.join(dir, "missing")), none);
   });
 });

@@ -33,6 +33,25 @@ const KEPT = [
   "nearest_stops",
 ];
 
+/**
+ * The tools with `client` exposure, with Hajk's own descriptions, as nothing
+ * the server writes may reach the model. Only those whose result the user can
+ * see in a card: the model never sees a result, so a tool that only helps it,
+ * such as find_street or travel_time_matrix, is no use.
+ */
+const CLIENT_TOOLS: Record<string, string> = {
+  route:
+    "The fastest route between two points by car, bike, walking or public transport (mode transit). The result is shown to the user with show_route, never to you.",
+  multi_stop_route:
+    "A route through several stops, the first being the start and the last the end. With optimize the stops in between are reordered for the shortest time. The result is shown to the user with show_route, never to you.",
+  reachable_within:
+    "The areas reachable from a point within one or more travel times, such as minutes [10, 20, 30]. The result is shown to the user with show_route, never to you.",
+  line_info:
+    "A public transport line by its number or part of its name: its stops in order and how often it runs. The result is shown to the user with show_route, never to you.",
+  nearest_stops:
+    "The nearest public transport stops by walking, for each of the points given. The result is shown to the user with show_route, never to you.",
+};
+
 const URL_KEY = "geometry_url";
 // The links expire after an hour, and the browser needs a moment to fetch one
 const FRESH_MS = 50 * 60_000;
@@ -230,13 +249,16 @@ function showRoute(server: McpServer, now: () => number): Tool {
 /**
  * @summary The chat's tools for the routing server, from its tool list.
  * A tool that is missing or can't be converted is left out with a warning.
+ * With `client` exposure only those in {@link CLIENT_TOOLS} are kept.
  */
 export function buildRoutingTools(
   server: McpServer,
   available: McpToolInfo[],
   now: () => number = Date.now
 ): Tool[] {
-  const tools = KEPT.flatMap((name) => {
+  const hidden = server.exposure !== "model";
+  const kept = hidden ? KEPT.filter((name) => name in CLIENT_TOOLS) : KEPT;
+  const tools = kept.flatMap((name) => {
     const tool = available.find((t) => t.name === name);
     if (tool === undefined) {
       logger.warn(`The routing server has no tool "${name}".`);
@@ -247,6 +269,7 @@ export function buildRoutingTools(
         bridgeTool({
           server,
           tool,
+          ...(hidden ? { description: CLIENT_TOOLS[name] } : {}),
           replacements: { Point: LOCATION_SCHEMA, AvoidArea: AVOID_SCHEMA },
           prepare: async (input, schema, context) =>
             (await prepareArgs(input, schema, context)) as Record<
