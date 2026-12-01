@@ -4,11 +4,12 @@ import VectorLayer from "ol/layer/Vector";
 import type OlMap from "ol/Map";
 import VectorSource from "ol/source/Vector";
 
-import { styleOf } from "./routeStyles";
+import { areaStyleOf, styleOf } from "./routeStyles";
 
-export { ROUTE_COLORS, routeColor } from "./routeStyles";
+export { bandColor, ROUTE_COLORS, routeColor } from "./routeStyles";
 
 const FIT_PADDING = [60, 60, 60, 60];
+const AREA_OPACITY = 0.35;
 
 /**
  * @summary The features of one route, with what `styleOf` needs to draw them.
@@ -19,15 +20,29 @@ const FIT_PADDING = [60, 60, 60, 60];
 export function readRoute(collection: object, route: number): Feature[] {
   const read = new GeoJSON().readFeatures(collection) as Feature[];
   const stops = read.filter((f) => f.get("kind") === "stop").length;
-  read.forEach((f) =>
+  // The times of a reachable area, shortest first, which give their colors
+  const times = [
+    ...new Set(
+      read
+        .filter((f) => f.get("kind") === "isochrone")
+        .map((f) => Number(f.get("minutes")))
+    ),
+  ].sort((a, b) => a - b);
+  read.forEach((f) => {
     f.setProperties({
       route,
       numbered: stops > 2,
       // The server numbers the stops from 1, in the order travelled
       first: f.get("nr") === 1,
       last: stops > 1 && f.get("nr") === stops,
-    })
-  );
+    });
+    if (f.get("kind") === "isochrone") {
+      f.setProperties({
+        band: Math.max(0, times.indexOf(Number(f.get("minutes")))),
+        bands: times.length,
+      });
+    }
+  });
   return read;
 }
 
@@ -42,6 +57,8 @@ export class RouteLayer {
   #map: OlMap;
   #source = new VectorSource({ wrapX: false });
   #layer: VectorLayer | null = null;
+  /** The fills of reachable areas, under the routes */
+  #areaLayer: VectorLayer | null = null;
   /** The showing on the map, or null if nothing is */
   #shownId: number | null = null;
   /** The routes that have something on the map */
@@ -73,6 +90,19 @@ export class RouteLayer {
           queryable: false,
         },
       });
+      this.#areaLayer = new VectorLayer({
+        source: this.#source,
+        style: (feature) => areaStyleOf(feature as Feature, this.#hidden),
+        opacity: AREA_OPACITY,
+        zIndex: 4999,
+        properties: {
+          layerType: "system",
+          name: "pluginAiChatReach",
+          caption: "AI-chatt - nåbart område",
+          queryable: false,
+        },
+      });
+      this.#map.addLayer(this.#areaLayer);
       this.#map.addLayer(this.#layer);
     }
 
@@ -131,6 +161,7 @@ export class RouteLayer {
       this.#hidden.add(route);
     }
     this.#layer?.changed();
+    this.#areaLayer?.changed();
     this.#notify();
   };
 

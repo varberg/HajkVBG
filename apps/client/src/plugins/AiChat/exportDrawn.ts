@@ -34,7 +34,7 @@ const FILES: Record<DownloadFormat, { type: string; extension: string }> = {
 };
 
 /** Properties that only tell the map how to draw a route */
-const DRAWING_ONLY = ["numbered", "first", "last"];
+const DRAWING_ONLY = ["numbered", "first", "last", "band", "bands"];
 
 const isArea = (feature: Feature) =>
   /Polygon$/.test(feature.getGeometry()?.getType() ?? "");

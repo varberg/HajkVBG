@@ -49,22 +49,81 @@ function lineStyle(kind: string, color: string): Style {
   const key = `${kind}:${color}`;
   let style = lineStyles.get(key);
   if (style === undefined) {
-    style =
-      kind === "isochrone"
-        ? // One per time, the longest first, so the shorter ones are darker
-          new Style({
-            fill: new Fill({ color: translucent(color, 0.15) }),
-            stroke: new Stroke({ color, width: 1.5 }),
-          })
-        : new Style({
-            stroke: new Stroke({
-              color,
-              width: LINE_WIDTHS[kind] ?? 3,
-              lineCap: "round",
-              lineDash: kind === "walk" ? [6, 8] : undefined,
-            }),
-          });
+    style = new Style({
+      stroke: new Stroke({
+        color,
+        width: LINE_WIDTHS[kind] ?? 3,
+        lineCap: "round",
+        lineDash: kind === "walk" ? [6, 8] : undefined,
+      }),
+    });
     lineStyles.set(key, style);
+  }
+  return style;
+}
+
+/** Near to far, for the times of a reachable area: green, yellow, red */
+const BAND_COLORS = [
+  "#1a9850",
+  "#66bd63",
+  "#a6d96a",
+  "#fee08b",
+  "#fdae61",
+  "#f46d43",
+  "#d73027",
+];
+
+/**
+ * @summary The color of one time of a reachable area, spread over the ramp from
+ * green to red. A single time keeps the color of its route.
+ * @param band Its place among the times, shortest first
+ * @param bands How many times there are
+ */
+export function bandColor(band: number, bands: number, color: string): string {
+  if (bands < 2) {
+    return color;
+  }
+  const step = (BAND_COLORS.length - 1) / (bands - 1);
+  return BAND_COLORS[Math.round(Math.min(band, bands - 1) * step)];
+}
+
+const isochroneColor = (feature: Feature, color: string) =>
+  bandColor(feature.get("band") ?? 0, feature.get("bands") ?? 1, color);
+
+const outlineStyles = new Map<string, Style>();
+
+/** The edge of a reachable area, on the map. Its fill is in the area layer. */
+function isochroneOutline(color: string): Style {
+  let style = outlineStyles.get(color);
+  if (style === undefined) {
+    style = new Style({ stroke: new Stroke({ color, width: 1.5 }) });
+    outlineStyles.set(color, style);
+  }
+  return style;
+}
+
+const areaStyles = new Map<string, Style>();
+
+/**
+ * @summary The fill of a reachable area, for the area layer: opaque, with the
+ * shortest time on top, so each time is a ring of its own color. The layer as
+ * a whole is translucent, so the colors don't mix where the areas overlap.
+ */
+export function areaStyleOf(
+  feature: Feature,
+  hidden: Set<number>
+): Style | Style[] {
+  const route = feature.get("route") ?? 0;
+  if (feature.get("kind") !== "isochrone" || hidden.has(route)) {
+    return [];
+  }
+  const color = isochroneColor(feature, routeColor(route));
+  const zIndex = -(feature.get("band") ?? 0);
+  const key = `${color}:${zIndex}`;
+  let style = areaStyles.get(key);
+  if (style === undefined) {
+    style = new Style({ fill: new Fill({ color }), zIndex });
+    areaStyles.set(key, style);
   }
   return style;
 }
@@ -187,6 +246,8 @@ export function styleOf(
       return lineStopStyle(feature, color);
     case AVOIDED_KIND:
       return AVOIDED_STYLE;
+    case "isochrone":
+      return isochroneOutline(isochroneColor(feature, color));
     default:
       return lineStyle(lineKind(feature), color);
   }
@@ -255,6 +316,14 @@ export function exportStyleOf(feature: Feature): Style {
   }
   if (kind === AVOIDED_KIND) {
     return AVOIDED_EXPORT_STYLE;
+  }
+  if (kind === "isochrone") {
+    // Viewers draw them on top of each other, the longest first
+    const band = isochroneColor(feature, color);
+    return new Style({
+      fill: new Fill({ color: translucent(band, 0.3) }),
+      stroke: new Stroke({ color: band, width: 1.5 }),
+    });
   }
   if (kind !== "stop" && kind !== "point") {
     return lineStyle(lineKind(feature), color);

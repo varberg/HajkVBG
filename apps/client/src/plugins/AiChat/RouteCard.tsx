@@ -19,7 +19,8 @@ import {
   tripsPerHour,
 } from "./routeFormat";
 import type { RouteLayer } from "./routeLayer";
-import type { RouteCardProps, RouteSummary } from "./types";
+import { bandColor } from "./routeStyles";
+import type { ReachBand, RouteCardProps, RouteSummary } from "./types";
 
 const modeName = (mode: string | undefined) =>
   mode === undefined ? undefined : (MODE_NAMES[mode] ?? mode);
@@ -47,15 +48,48 @@ const stopsTexts = (summary: RouteSummary) => ({
   totals: "",
 });
 
-/** The area reached within each time, such as "5 min 0,3 km² · 10 min 1,2 km²" */
-const reachTotals = (summary: RouteSummary) =>
-  joined(
-    ...(summary.bands ?? []).map((band) =>
-      [duration(band.minutes), amount(band.area_km2, UI_STRINGS.squareKm)]
-        .filter(Boolean)
-        .join(" ")
-    )
+/** The times of a reachable area, shortest first, as their colors go */
+const reachBands = (summary: RouteSummary): ReachBand[] =>
+  [...(summary.bands ?? [])].sort((a, b) => a.minutes - b.minutes);
+
+/** The area reached within one time, such as "5 min 0,3 km²" */
+const bandText = (band: ReachBand) =>
+  [duration(band.minutes), amount(band.area_km2, UI_STRINGS.squareKm)]
+    .filter(Boolean)
+    .join(" ");
+
+/** With a single time, as text. More get a legend, see ReachLegend. */
+const reachTotals = (summary: RouteSummary) => {
+  const bands = reachBands(summary);
+  return bands.length > 1 ? "" : joined(...bands.map(bandText));
+};
+
+/** Each time of a reachable area with its color on the map */
+function ReachLegend({ bands, color }: { bands: ReachBand[]; color: string }) {
+  return (
+    <Box sx={{ display: "flex", flexWrap: "wrap", columnGap: 1.5 }}>
+      {bands.map((band, i) => (
+        <Box
+          key={band.minutes}
+          sx={{ display: "flex", alignItems: "center", gap: 0.5 }}
+        >
+          <Box
+            sx={{
+              width: 10,
+              height: 10,
+              borderRadius: 0.5,
+              flexShrink: 0,
+              bgcolor: bandColor(i, bands.length, color),
+            }}
+          />
+          <Typography variant="body2" color="text.secondary">
+            {bandText(band)}
+          </Typography>
+        </Box>
+      ))}
+    </Box>
   );
+}
 
 function routeTexts(summary: RouteSummary) {
   const reach = summary.tool === "reachable_within";
@@ -120,7 +154,7 @@ function avoidedText(summary: RouteSummary): string {
   );
 }
 
-function Header({ summary }: { summary: RouteSummary }) {
+function Header({ summary, color }: { summary: RouteSummary; color: string }) {
   const line = summary.tool === "line_info";
   const { title, places, totals } = line
     ? lineTexts(summary)
@@ -129,6 +163,7 @@ function Header({ summary }: { summary: RouteSummary }) {
       : routeTexts(summary);
   const split = line ? "" : transitSplit(summary);
   const avoided = avoidedText(summary);
+  const bands = summary.tool === "reachable_within" ? reachBands(summary) : [];
   return (
     <Box>
       <Typography variant="subtitle2">{title}</Typography>
@@ -138,6 +173,7 @@ function Header({ summary }: { summary: RouteSummary }) {
           {totals}
         </Typography>
       )}
+      {bands.length > 1 && <ReachLegend bands={bands} color={color} />}
       {split !== "" && (
         <Typography variant="body2" color="text.secondary">
           {split}
@@ -201,7 +237,7 @@ function RouteCard({
             sx={{ p: 0.25, color, "&.Mui-checked": { color } }}
           />
         )}
-        <Header summary={summary} />
+        <Header summary={summary} color={color} />
       </Box>
       {label !== null && (
         <>

@@ -85,7 +85,14 @@ function ChatMessageItem({
       ))}
       {message.text !== "" && (
         // The Stack spaces what follows, not the last paragraph's margin
-        <Box sx={{ "& > :last-child": { mb: 0 } }}>
+        // A table breaks between words only, and scrolls sideways when too
+        // wide, as "anywhere" would shrink its columns to one character each
+        <Box
+          sx={{
+            "& > :last-child": { mb: 0 },
+            "& th, & td": { overflowWrap: "normal" },
+          }}
+        >
           <ReactMarkdown
             remarkPlugins={[remarkGfm]}
             components={markdownComponents}
