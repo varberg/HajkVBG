@@ -256,10 +256,15 @@ export interface ShownRoute {
   summary: RouteSummary;
 }
 
-export type RouteAction = { action: "show_route"; routes: ShownRoute[] };
+/** Results for the client module named `module`, such as routes */
+export type ResultAction = {
+  action: "show_result";
+  module: string;
+  items: Record<string, unknown>[];
+};
 
 export type ChatAction =
-  LayerAction | PluginAction | PlaceAction | FeatureAction | RouteAction;
+  LayerAction | PluginAction | PlaceAction | FeatureAction | ResultAction;
 
 export type ChatEvent =
   | { type: "start"; conversationId: string }

@@ -164,7 +164,7 @@ async function run(q: Question): Promise<Outcome> {
               "place" in event ||
               "collections" in event ||
               event.action === "clear_features" ||
-              event.action === "show_route"
+              event.action === "show_result"
             ? []
             : event.action === "set_background"
               ? [event.id]

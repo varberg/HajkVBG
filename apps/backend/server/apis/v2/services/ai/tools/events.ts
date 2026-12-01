@@ -33,15 +33,6 @@ export interface FeatureSet {
   featureCollection: { type: "FeatureCollection"; features: Feature[] };
 }
 
-/** A route, reachable area, line or nearest stops for the map, see mcp/servers/routing/routingTools.ts. */
-export interface ShownRoute {
-  /** Signed and short-lived, fetched by the browser. Never shown to the model. */
-  url: string;
-  kind: "route" | "reach" | "line" | "stops";
-  /** The whole result, which the model only got part of. */
-  summary: Record<string, unknown>;
-}
-
 export type ToolEvent =
   | { type: "layers"; items: PresentedLayer[] }
   /** Follow-up questions the user can send with a click. */
@@ -57,7 +48,16 @@ export type ToolEvent =
   | { type: "action"; action: "go_to_place"; place: string }
   | { type: "action"; action: "show_features"; collections: FeatureSet[] }
   | { type: "action"; action: "clear_features" }
-  | { type: "action"; action: "show_route"; routes: ShownRoute[] }
+  | {
+      /**
+       * Results for the client module named `module` to show, such as routes
+       * from mcp/servers/routing. What the items hold is up to the module.
+       */
+      type: "action";
+      action: "show_result";
+      module: string;
+      items: Record<string, unknown>[];
+    }
   | {
       /** The result of an MCP server with `client` exposure, see exposure.ts. */
       type: "mcp_result";

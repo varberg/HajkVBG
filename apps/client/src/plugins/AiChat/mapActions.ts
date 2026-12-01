@@ -22,8 +22,8 @@ import type {
   DrawnItems,
   FeatureSet,
   Preset,
-  RouteAction,
   SearchSource,
+  ShownRoute,
 } from "./types";
 
 interface MapActionsOptions {
@@ -153,8 +153,14 @@ export class MapActions {
       case "show_features":
         this.#showFeatures(action.collections, answerId);
         break;
-      case "show_route":
-        void this.#showRoutes(action, answerId, signal);
+      case "show_result":
+        if (action.module === "routing") {
+          const routes = action.items as unknown as ShownRoute[];
+          void this.#showRoutes(routes, answerId, signal);
+        } else {
+          console.warn("AiChat: no module for", action.module);
+          this.#store.addNotice(answerId, UI_STRINGS.eventFailed);
+        }
         break;
       case "clear_features":
         if (this.#getSearchModel() === null) {
@@ -243,7 +249,7 @@ export class MapActions {
    * from the MCP server, so it never passes Backend or the model.
    */
   async #showRoutes(
-    { routes }: RouteAction,
+    routes: ShownRoute[],
     answerId: number,
     signal: AbortSignal
   ): Promise<void> {

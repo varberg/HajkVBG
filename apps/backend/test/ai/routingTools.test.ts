@@ -20,6 +20,7 @@ import { representativePoint } from "../../server/apis/v2/services/ai/features/p
 import { sridOf } from "../../server/apis/v2/services/ai/mcp/servers/routing/location.ts";
 import { readModuleText } from "../../server/apis/v2/services/ai/mcp/modulePrompt.ts";
 import { buildRoutingTools } from "../../server/apis/v2/services/ai/mcp/servers/routing/routingTools.ts";
+import type { ShownRoute } from "../../server/apis/v2/services/ai/mcp/servers/routing/types.ts";
 import { createRegistry } from "../../server/apis/v2/services/ai/tools.ts";
 import type {
   ToolContext,
@@ -250,8 +251,9 @@ const routeInput = (overrides: object = {}) => ({
 const shownRoutes = (events: ToolEvent[]) => {
   assert.equal(events.length, 1);
   const event = events[0];
-  assert.ok(event.type === "action" && event.action === "show_route");
-  return event.routes;
+  assert.ok(event.type === "action" && event.action === "show_result");
+  assert.equal(event.module, "routing");
+  return event.items as ShownRoute[];
 };
 
 const shownRoute = (events: ToolEvent[]) => {

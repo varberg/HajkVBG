@@ -11,13 +11,13 @@ import type {
   McpServer,
   McpToolInfo,
   Rejection,
-  ShownRoute,
   Tool,
   ToolContext,
 } from "../../moduleApi.ts";
 import { AVOID_SCHEMA } from "./avoid.ts";
 import { LOCATION_SCHEMA, sridOf } from "./location.ts";
 import { prepareArgs } from "./prepare.ts";
+import type { ShownRoute } from "./types.ts";
 
 const logger = log4js.getLogger("service.ai.routing");
 
@@ -214,7 +214,14 @@ function showRoute(server: McpServer, now: () => number): Tool {
         events:
           routes.length === 0
             ? []
-            : [{ type: "action", action: "show_route", routes }],
+            : [
+                {
+                  type: "action",
+                  action: "show_result",
+                  module: server.name,
+                  items: routes,
+                },
+              ],
       };
     },
   };

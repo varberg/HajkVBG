@@ -116,8 +116,8 @@ function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
 }
 
 /**
- * @summary The model calls of a turn for the log, such as `4 calls
- * (search_features x3 > multi_stop_route > show_route > answer)`. Each call
+ * @summary The model calls of a turn for the log, such as `3 calls
+ * (search_features x2 > show_features > answer)`. Each call
  * sends the whole prompt again, which is what the input tokens add up.
  */
 export function describeCalls(calls: string[][]): string {

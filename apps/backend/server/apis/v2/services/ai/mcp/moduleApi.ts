@@ -13,7 +13,6 @@ export { MAX_LABEL, NOT_FOUND, ToolError } from "../toolSupport.ts";
 export type { Rejection } from "../toolSupport.ts";
 export type {
   JsonSchema,
-  ShownRoute,
   Tool,
   ToolContext,
   ToolEvent,
