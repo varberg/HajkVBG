@@ -30,7 +30,8 @@ import IntroPanel from "./IntroPanel";
 import PrivacyPolicyLink from "./PrivacyPolicyLink";
 import SuggestionList from "./SuggestionList";
 import { useDrawnCount } from "./drawnFeatures";
-import { MAX_MESSAGE_LENGTH, TOOL_STATUS, UI_STRINGS } from "./constants";
+import { MAX_MESSAGE_LENGTH, UI_STRINGS } from "./constants";
+import { TOOL_STATUS } from "./modules";
 import type { AiChatViewProps } from "./types";
 
 // How close to the end counts as following along, in pixels
@@ -161,7 +162,7 @@ function AiChatView({
             key={message.id}
             message={message}
             layerControl={layerControl}
-            routeLayer={model.routeLayer}
+            modules={model.modules}
             onGoToPlace={model.goToPlace}
             onDownload={model.download}
           />

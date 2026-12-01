@@ -1,4 +1,4 @@
-import { UI_STRINGS } from "./constants";
+import { STRINGS } from "./strings";
 import type { RouteSummary } from "./types";
 
 export const number = new Intl.NumberFormat("sv-SE", {
@@ -12,30 +12,28 @@ export const amount = (value: number | null | undefined, unit: string) =>
 export const duration = (minutes: number | null | undefined) => {
   if (typeof minutes !== "number") return null;
   const seconds = Math.round(minutes * 60);
-  if (seconds < 60) return `${seconds} ${UI_STRINGS.seconds}`;
+  if (seconds < 60) return `${seconds} ${STRINGS.seconds}`;
   const whole = Math.round(minutes);
-  if (whole < 60) return `${whole} ${UI_STRINGS.minutes}`;
-  const hours = `${Math.floor(whole / 60)} ${UI_STRINGS.hours}`;
+  if (whole < 60) return `${whole} ${STRINGS.minutes}`;
+  const hours = `${Math.floor(whole / 60)} ${STRINGS.hours}`;
   const rest = whole % 60;
-  return rest === 0 ? hours : `${hours} ${rest} ${UI_STRINGS.minutes}`;
+  return rest === 0 ? hours : `${hours} ${rest} ${STRINGS.minutes}`;
 };
 
 export const tripsPerHour = (trips: number | null | undefined) =>
-  typeof trips === "number"
-    ? UI_STRINGS.tripsPerHour(number.format(trips))
-    : null;
+  typeof trips === "number" ? STRINGS.tripsPerHour(number.format(trips)) : null;
 
 /** 235 m, 2,7 km */
 export const walkDistance = (meters: number | null | undefined) =>
   typeof meters !== "number"
     ? null
     : meters < 1000
-      ? `${Math.round(meters)} ${UI_STRINGS.meters}`
-      : amount(meters / 1000, UI_STRINGS.km);
+      ? `${Math.round(meters)} ${STRINGS.meters}`
+      : amount(meters / 1000, STRINGS.km);
 
 export const departuresPerHour = (departures: number | null | undefined) =>
   typeof departures === "number"
-    ? UI_STRINGS.departuresPerHour(number.format(departures))
+    ? STRINGS.departuresPerHour(number.format(departures))
     : null;
 
 export const joined = (...parts: Array<string | null | undefined>) =>
@@ -43,10 +41,10 @@ export const joined = (...parts: Array<string | null | undefined>) =>
 
 /** @returns The name of the details of a route, or null if it has none */
 export function detailsLabel(summary: RouteSummary): string | null {
-  if ((summary.variants?.length ?? 0) > 0) return UI_STRINGS.stops;
-  if ((summary.results?.length ?? 0) > 0) return UI_STRINGS.stops;
-  if ((summary.steps?.length ?? 0) > 0) return UI_STRINGS.steps;
-  if ((summary.legs?.length ?? 0) > 0) return UI_STRINGS.legs;
-  if ((summary.streets?.length ?? 0) > 0) return UI_STRINGS.streets;
+  if ((summary.variants?.length ?? 0) > 0) return STRINGS.stops;
+  if ((summary.results?.length ?? 0) > 0) return STRINGS.stops;
+  if ((summary.steps?.length ?? 0) > 0) return STRINGS.steps;
+  if ((summary.legs?.length ?? 0) > 0) return STRINGS.legs;
+  if ((summary.streets?.length ?? 0) > 0) return STRINGS.streets;
   return null;
 }

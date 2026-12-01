@@ -1,6 +1,6 @@
 import { Box, List, ListItem, Typography } from "@mui/material";
 
-import { UI_STRINGS } from "./constants";
+import { STRINGS } from "./strings";
 import {
   departuresPerHour,
   duration,
@@ -27,7 +27,7 @@ export function Variant({ variant }: { variant: LineVariant }) {
   return (
     <Box sx={{ mt: 1 }}>
       <Typography variant="body2" sx={{ fontWeight: "bold" }}>
-        {`${UI_STRINGS.towards} ${variant.towards ?? variant.to}`}
+        {`${STRINGS.towards} ${variant.towards ?? variant.to}`}
       </Typography>
       <Typography variant="caption" color="text.secondary">
         {joined(
@@ -63,7 +63,7 @@ export function Place({ place }: { place: PlaceStops }) {
             name={joined(
               stop.stop,
               stop.lines?.length
-                ? `${UI_STRINGS.line} ${stop.lines.join(", ")}`
+                ? `${STRINGS.line} ${stop.lines.join(", ")}`
                 : null
             )}
             detail={joined(

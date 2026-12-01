@@ -9,7 +9,7 @@ import {
   Typography,
 } from "@mui/material";
 
-import { MODE_NAMES, UI_STRINGS } from "./constants";
+import { MODE_NAMES, STRINGS } from "./strings";
 import RouteDetails from "./RouteDetails";
 import {
   amount,
@@ -30,7 +30,7 @@ function lineTexts(summary: RouteSummary) {
   const main = summary.variants?.[0];
   return {
     title: joined(
-      `${UI_STRINGS.line} ${summary.line ?? ""}`.trim(),
+      `${STRINGS.line} ${summary.line ?? ""}`.trim(),
       modeName(summary.mode)
     ),
     places: summary.name || (main ? `${main.from} – ${main.to}` : null),
@@ -43,8 +43,8 @@ function lineTexts(summary: RouteSummary) {
 
 /** The nearest stops of places: how many there are */
 const stopsTexts = (summary: RouteSummary) => ({
-  title: UI_STRINGS.nearestStops,
-  places: UI_STRINGS.places(summary.results?.length ?? 0),
+  title: STRINGS.nearestStops,
+  places: STRINGS.places(summary.results?.length ?? 0),
   totals: "",
 });
 
@@ -54,7 +54,7 @@ const reachBands = (summary: RouteSummary): ReachBand[] =>
 
 /** The area reached within one time, such as "5 min 0,3 km²" */
 const bandText = (band: ReachBand) =>
-  [duration(band.minutes), amount(band.area_km2, UI_STRINGS.squareKm)]
+  [duration(band.minutes), amount(band.area_km2, STRINGS.squareKm)]
     .filter(Boolean)
     .join(" ");
 
@@ -94,7 +94,7 @@ function ReachLegend({ bands, color }: { bands: ReachBand[]; color: string }) {
 function routeTexts(summary: RouteSummary) {
   const reach = summary.tool === "reachable_within";
   const title = joined(
-    reach ? UI_STRINGS.reach : UI_STRINGS.route,
+    reach ? STRINGS.reach : STRINGS.route,
     modeName(summary.mode)
   );
   // The destination in bold, as it's what the user asked about
@@ -109,7 +109,7 @@ function routeTexts(summary: RouteSummary) {
     ? reachTotals(summary)
     : joined(
         duration(summary.minutes ?? summary.total_minutes),
-        amount(summary.km ?? summary.total_km, UI_STRINGS.km)
+        amount(summary.km ?? summary.total_km, STRINGS.km)
       );
   return { title, places, totals };
 }
@@ -118,15 +118,15 @@ function routeTexts(summary: RouteSummary) {
 const transitSplit = (summary: RouteSummary) =>
   joined(
     summary.walk_min !== undefined
-      ? `${duration(summary.walk_min)} ${UI_STRINGS.walkTime}`
+      ? `${duration(summary.walk_min)} ${STRINGS.walkTime}`
       : null,
     summary.wait_min !== undefined
-      ? `${duration(summary.wait_min)} ${UI_STRINGS.waitTime}`
+      ? `${duration(summary.wait_min)} ${STRINGS.waitTime}`
       : null,
     summary.ride_min !== undefined
-      ? `${duration(summary.ride_min)} ${UI_STRINGS.rideTime}`
+      ? `${duration(summary.ride_min)} ${STRINGS.rideTime}`
       : null,
-    summary.changes !== undefined ? UI_STRINGS.changes(summary.changes) : null
+    summary.changes !== undefined ? STRINGS.changes(summary.changes) : null
   );
 
 /**
@@ -145,12 +145,12 @@ function avoidedText(summary: RouteSummary): string {
       ? minutes - without
       : null;
   return joined(
-    UI_STRINGS.avoided(applied.length),
+    STRINGS.avoided(applied.length),
     extra === null
       ? null
       : Math.round(extra * 60) <= 0
-        ? UI_STRINGS.noDetour
-        : UI_STRINGS.detour(duration(extra)!)
+        ? STRINGS.noDetour
+        : STRINGS.detour(duration(extra)!)
   );
 }
 
@@ -186,7 +186,7 @@ function Header({ summary, color }: { summary: RouteSummary; color: string }) {
       )}
       {(line || summary.mode === "transit") && (
         <Typography variant="caption" color="text.secondary">
-          {UI_STRINGS.transitNote}
+          {STRINGS.transitNote}
         </Typography>
       )}
     </Box>
@@ -233,7 +233,7 @@ function RouteCard({
             onChange={(event) =>
               routeLayer.setVisible(shownId, index, event.target.checked)
             }
-            slotProps={{ input: { "aria-label": UI_STRINGS.showRoute } }}
+            slotProps={{ input: { "aria-label": STRINGS.showRoute } }}
             sx={{ p: 0.25, color, "&.Mui-checked": { color } }}
           />
         )}

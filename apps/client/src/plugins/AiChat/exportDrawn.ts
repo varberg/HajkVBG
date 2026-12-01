@@ -6,22 +6,19 @@ import GPX from "ol/format/GPX";
 import KML from "ol/format/KML";
 import { LineString, MultiLineString, MultiPoint } from "ol/geom";
 import type { ProjectionLike } from "ol/proj";
-import type { Style } from "ol/style";
+import { Style } from "ol/style";
 
 import FeatureStyle from "../../components/Search/utils/FeatureStyle";
 
-import { UI_STRINGS } from "./constants";
-import { duration } from "./routeFormat";
-import { readRoute, type RouteLayer } from "./routeLayer";
-import { AVOIDED_KIND, exportStyleOf, hajkStyleOf } from "./routeStyles";
-import type { DownloadFormat, DrawnItems, RouteSummary } from "./types";
+import type { ModuleInstance } from "./modules/types";
+import type { DownloadFormat, DrawnItems } from "./types";
 
 /**
  * @summary Download what an answer drew on the map, as KML, GPX or GeoJSON.
  * @description All three are written in WGS84, as the formats expect. Only KML
  * has styles, so each feature gets a plain copy of its style on the map, and a
- * dashed one its dashes in the form Hajk's Sketch reads. GPX
- * can't hold areas, and leaves them out, as well as the roads a route avoided.
+ * dashed one its dashes in the form Hajk's Sketch reads. GPX can't hold areas,
+ * and leaves them out. What the modules drew comes from their `exportFeatures`.
  */
 
 const FILES: Record<DownloadFormat, { type: string; extension: string }> = {
@@ -33,83 +30,28 @@ const FILES: Record<DownloadFormat, { type: string; extension: string }> = {
   geojson: { type: "application/geo+json;charset=utf-8", extension: "geojson" },
 };
 
-/** Properties that only tell the map how to draw a route */
-const DRAWING_ONLY = ["numbered", "first", "last", "band", "bands"];
-
 const isArea = (feature: Feature) =>
   /Polygon$/.test(feature.getGeometry()?.getType() ?? "");
 
-export function routeName(summary: RouteSummary, index: number): string {
-  if (summary.tool === "nearest_stops") {
-    return UI_STRINGS.nearestStops;
-  }
-  if (summary.tool === "line_info") {
-    return [UI_STRINGS.line, summary.line].filter(Boolean).join(" ");
-  }
-  if (summary.tool === "reachable_within") {
-    return [UI_STRINGS.reach, summary.from].filter(Boolean).join(" ");
-  }
-  const places =
-    summary.from && summary.to ? `: ${summary.from} → ${summary.to}` : "";
-  return `${UI_STRINGS.route} ${index + 1}${places}`;
-}
+/** Whether a GPX file would have any of the search results in it */
+export const hasGpxContent = (features: Feature[]): boolean =>
+  features.some((feature) => !isArea(feature));
 
 /**
- * A place by its label, a public transport stop by its name, closed roads as
- * such, a reachable area by its time, else the route
- */
-function featureName(feature: Feature, routeName: string): string {
-  switch (feature.get("kind")) {
-    case AVOIDED_KIND:
-      return `${routeName} – ${UI_STRINGS.closedRoads.toLowerCase()}`;
-    case "stop":
-    case "point":
-      return feature.get("label");
-    case "line_stop":
-    case "transit_stop":
-      return feature.get("stop");
-    case "isochrone": {
-      const time = duration(feature.get("minutes"));
-      return time === null ? routeName : `${routeName} – ${time}`;
-    }
-    default:
-      return routeName;
-  }
-}
-
-/** Whether a GPX file would have anything in it */
-export const hasGpxContent = (drawn: DrawnItems): boolean =>
-  drawn.routes.some((route) => route !== null) ||
-  drawn.features.some((feature) => !isArea(feature));
-
-/**
- * @returns Copies of what was drawn, with a name and a plain style each. Routes
- * that are unchecked on the map are left out.
+ * @returns Copies of what was drawn, with a name and a plain style each: what
+ * each module gives for `format`, then the search results.
  */
 export function collectFeatures(
   drawn: DrawnItems,
-  routeLayer: RouteLayer,
+  modules: ReadonlyMap<string, ModuleInstance>,
+  format: DownloadFormat,
   searchOptions: object
 ): Feature[] {
-  const { routesShownId } = drawn;
-  const routes = drawn.routes.flatMap((collection, route) => {
-    const hidden =
-      routesShownId !== null &&
-      routeLayer.isVisible(routesShownId, route) === false;
-    if (collection === null || hidden) {
-      return [];
-    }
-    return readRoute(collection, route).map((feature) => {
-      feature.setStyle(exportStyleOf(feature));
-      DRAWING_ONLY.forEach((key) => feature.unset(key));
-      feature.setProperties({
-        name: featureName(feature, drawn.routeNames[route]),
-        // Counted from 1, as in the answer
-        route: route + 1,
-      });
-      return feature;
-    });
-  });
+  const fromModules = [...modules].flatMap(([id, module]) =>
+    drawn.modules[id] === undefined
+      ? []
+      : (module.exportFeatures?.(drawn.modules[id], format) ?? [])
+  );
 
   // The same style as Search gives them on the map
   const featureStyle = new FeatureStyle(searchOptions);
@@ -124,16 +66,12 @@ export function collectFeatures(
     return copy;
   });
 
-  return [...routes, ...features];
+  return [...fromModules, ...features];
 }
 
 /** GPX has points, routes and tracks. A GPS recalculates a route, so tracks. */
 function toGpxFeatures(features: Feature[]): Feature[] {
   const gpx = features.flatMap((feature) => {
-    // Closed roads aren't part of the route, and a GPS would follow them
-    if (feature.get("kind") === AVOIDED_KIND) {
-      return [];
-    }
     const geometry = feature.getGeometry();
     if (geometry instanceof LineString) {
       feature.setGeometry(new MultiLineString([geometry.getCoordinates()]));
@@ -186,6 +124,40 @@ function simpleStyle(feature: Feature): Record<string, unknown> {
     }),
     ...(fill && isArea(feature) && { fill: fill[0], "fill-opacity": fill[1] }),
   };
+}
+
+/**
+ * @summary A dashed line or area in the form Sketch saves its style in KML, so
+ * that it's dashed again when imported into Hajk. Other viewers ignore it.
+ * @param feature With a plain style, as in `collectFeatures`
+ * @returns JSON for the `EXTRACTED_STYLE` property, or null if it isn't dashed
+ */
+export function hajkStyleOf(feature: Feature): string | null {
+  const style = feature.getStyle();
+  const stroke = style instanceof Style ? style.getStroke() : null;
+  const dash = stroke?.getLineDash();
+  if (
+    !stroke ||
+    !dash?.length ||
+    /Point$/.test(feature.getGeometry()?.getType() ?? "")
+  ) {
+    return null;
+  }
+  const rgba = (color: unknown) => {
+    const [r, g, b, a] = asArray(color as string);
+    return `rgba(${r},${g},${b},${a})`;
+  };
+  const fill = (style as Style).getFill()?.getColor();
+  return JSON.stringify({
+    strokeStyle: {
+      color: rgba(stroke.getColor()),
+      dash,
+      width: stroke.getWidth(),
+    },
+    fillStyle: fill ? { color: rgba(fill) } : null,
+    imageStyle: null,
+    zIndex: 0,
+  });
 }
 
 function write(

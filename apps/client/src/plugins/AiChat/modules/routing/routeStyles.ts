@@ -345,37 +345,3 @@ export function exportStyleOf(feature: Feature): Style {
     stroke: new Stroke({ color }),
   });
 }
-
-/**
- * @summary A dashed line or area in the form Sketch saves its style in KML, so
- * that it's dashed again when imported into Hajk. Other viewers ignore it.
- * @param feature With a style from `exportStyleOf`
- * @returns JSON for the `EXTRACTED_STYLE` property, or null if it isn't dashed
- */
-export function hajkStyleOf(feature: Feature): string | null {
-  const style = feature.getStyle();
-  const stroke = style instanceof Style ? style.getStroke() : null;
-  const dash = stroke?.getLineDash();
-  if (
-    !stroke ||
-    !dash?.length ||
-    /Point$/.test(feature.getGeometry()?.getType() ?? "")
-  ) {
-    return null;
-  }
-  const rgba = (color: unknown) => {
-    const [r, g, b, a] = asArray(color as string);
-    return `rgba(${r},${g},${b},${a})`;
-  };
-  const fill = (style as Style).getFill()?.getColor();
-  return JSON.stringify({
-    strokeStyle: {
-      color: rgba(stroke.getColor()),
-      dash,
-      width: stroke.getWidth(),
-    },
-    fillStyle: fill ? { color: rgba(fill) } : null,
-    imageStyle: null,
-    zIndex: 0,
-  });
-}

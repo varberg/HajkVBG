@@ -1,50 +1,13 @@
 import type Feature from "ol/Feature";
-import GeoJSON from "ol/format/GeoJSON";
 import VectorLayer from "ol/layer/Vector";
 import type OlMap from "ol/Map";
 import VectorSource from "ol/source/Vector";
 
+import { readRoute } from "./export";
 import { areaStyleOf, styleOf } from "./routeStyles";
-
-export { bandColor, ROUTE_COLORS, routeColor } from "./routeStyles";
 
 const FIT_PADDING = [60, 60, 60, 60];
 const AREA_OPACITY = 0.35;
-
-/**
- * @summary The features of one route, with what `styleOf` needs to draw them.
- * Also used for the downloads, which must look the same.
- * @param collection GeoJSON in the map projection
- * @param route Its place among the routes, which gives its color
- */
-export function readRoute(collection: object, route: number): Feature[] {
-  const read = new GeoJSON().readFeatures(collection) as Feature[];
-  const stops = read.filter((f) => f.get("kind") === "stop").length;
-  // The times of a reachable area, shortest first, which give their colors
-  const times = [
-    ...new Set(
-      read
-        .filter((f) => f.get("kind") === "isochrone")
-        .map((f) => Number(f.get("minutes")))
-    ),
-  ].sort((a, b) => a - b);
-  read.forEach((f) => {
-    f.setProperties({
-      route,
-      numbered: stops > 2,
-      // The server numbers the stops from 1, in the order travelled
-      first: f.get("nr") === 1,
-      last: stops > 1 && f.get("nr") === stops,
-    });
-    if (f.get("kind") === "isochrone") {
-      f.setProperties({
-        band: Math.max(0, times.indexOf(Number(f.get("minutes")))),
-        bands: times.length,
-      });
-    }
-  });
-  return read;
-}
 
 /**
  * @summary The routes and reachable areas that the chat shows. A system layer,

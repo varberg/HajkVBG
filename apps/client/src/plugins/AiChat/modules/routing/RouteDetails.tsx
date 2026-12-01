@@ -1,6 +1,6 @@
 import { Box, List, Typography } from "@mui/material";
 
-import { UI_STRINGS } from "./constants";
+import { STRINGS } from "./strings";
 import { amount, duration, joined, tripsPerHour } from "./routeFormat";
 import { Place, Row, Variant } from "./RouteRows";
 import type { RouteStreet, RouteSummary, TransitStep } from "./types";
@@ -8,12 +8,10 @@ import type { RouteStreet, RouteSummary, TransitStep } from "./types";
 /** A walk, a wait at a stop or a ride, by what the step has */
 function stepRow(step: TransitStep): { name: string; detail: string } {
   if (step.ride_min !== undefined) {
-    const towards = step.towards
-      ? ` ${UI_STRINGS.towards} ${step.towards}`
-      : "";
+    const towards = step.towards ? ` ${STRINGS.towards} ${step.towards}` : "";
     const stops = step.from && step.to ? `: ${step.from} → ${step.to}` : "";
     return {
-      name: `${UI_STRINGS.line} ${step.line ?? ""}${towards}${stops}`,
+      name: `${STRINGS.line} ${step.line ?? ""}${towards}${stops}`,
       detail: joined(
         duration(step.ride_min),
         tripsPerHour(step.trips_per_hour)
@@ -22,14 +20,14 @@ function stepRow(step: TransitStep): { name: string; detail: string } {
   }
   if (step.wait_min !== undefined) {
     return {
-      name: UI_STRINGS.waitAt(step.line, step.at),
+      name: STRINGS.waitAt(step.line, step.at),
       detail: duration(step.wait_min) ?? "",
     };
   }
   const via = step.via?.length ? ` via ${step.via.join(", ")}` : "";
   return {
-    name: `${UI_STRINGS.walk}${via}`,
-    detail: joined(duration(step.walk_min), amount(step.km, UI_STRINGS.km)),
+    name: `${STRINGS.walk}${via}`,
+    detail: joined(duration(step.walk_min), amount(step.km, STRINGS.km)),
   };
 }
 
@@ -61,7 +59,7 @@ function streetRows(summary: RouteSummary) {
 function RouteDetails({ summary }: { summary: RouteSummary }) {
   if (summary.variants?.length) {
     return (
-      <Box aria-label={UI_STRINGS.stops}>
+      <Box aria-label={STRINGS.stops}>
         {summary.variants.map((variant) => (
           <Variant key={variant.direction_id} variant={variant} />
         ))}
@@ -70,7 +68,7 @@ function RouteDetails({ summary }: { summary: RouteSummary }) {
   }
   if (summary.results?.length) {
     return (
-      <Box aria-label={UI_STRINGS.stops}>
+      <Box aria-label={STRINGS.stops}>
         {summary.results.map((place, i) => (
           // Two places can have the same name, and the order never changes
           // eslint-disable-next-line @eslint-react/no-array-index-key
@@ -81,7 +79,7 @@ function RouteDetails({ summary }: { summary: RouteSummary }) {
   }
   if (summary.steps?.length) {
     return (
-      <List dense disablePadding aria-label={UI_STRINGS.steps}>
+      <List dense disablePadding aria-label={STRINGS.steps}>
         {stepRows(summary.steps).map(({ key, ...row }) => (
           <Row key={key} {...row} />
         ))}
@@ -97,10 +95,10 @@ function RouteDetails({ summary }: { summary: RouteSummary }) {
             name={`${leg.from} → ${leg.to}`}
             detail={joined(
               leg.lines?.length
-                ? `${UI_STRINGS.line} ${leg.lines.join(", ")}`
+                ? `${STRINGS.line} ${leg.lines.join(", ")}`
                 : null,
               duration(leg.minutes),
-              amount(leg.km, UI_STRINGS.km)
+              amount(leg.km, STRINGS.km)
             )}
           />
         ))}
@@ -108,20 +106,20 @@ function RouteDetails({ summary }: { summary: RouteSummary }) {
     );
   }
   return (
-    <List dense disablePadding aria-label={UI_STRINGS.streets}>
+    <List dense disablePadding aria-label={STRINGS.streets}>
       {streetRows(summary).map((street) => (
         <Row
           key={street.key}
           name={street.name}
           detail={joined(
             duration(street.minutes),
-            amount(street.km, UI_STRINGS.km)
+            amount(street.km, STRINGS.km)
           )}
         />
       ))}
       {summary.streets_truncated !== undefined && (
         <Typography variant="caption" color="text.secondary">
-          {UI_STRINGS.moreStreets(summary.streets_truncated)}
+          {STRINGS.moreStreets(summary.streets_truncated)}
         </Typography>
       )}
     </List>

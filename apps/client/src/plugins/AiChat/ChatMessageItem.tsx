@@ -11,8 +11,6 @@ import { customComponentsForReactMarkdown } from "../../utils/customComponentsFo
 import { UI_STRINGS } from "./constants";
 import DownloadMenu from "./DownloadMenu";
 import LayerResultList from "./LayerResultList";
-import RouteCard from "./RouteCard";
-import { routeColor } from "./routeLayer";
 import type { ChatMessageItemProps } from "./types";
 
 // An answer can repeat text from layer metadata, which anyone with access to the
@@ -35,7 +33,7 @@ const markdownComponents = {
 function ChatMessageItem({
   message,
   layerControl,
-  routeLayer,
+  modules,
   onGoToPlace,
   onDownload,
 }: ChatMessageItemProps) {
@@ -104,18 +102,13 @@ function ChatMessageItem({
           </ReactMarkdown>
         </Box>
       )}
-      {message.routes.map((summary, index) => (
-        <RouteCard
-          // The order is fixed once shown, and the color follows it
-          // eslint-disable-next-line @eslint-react/no-array-index-key
-          key={index}
-          summary={summary}
-          color={routeColor(index)}
-          routeLayer={routeLayer}
-          shownId={message.routesShownId}
-          index={index}
-        />
-      ))}
+      {[...modules].map(([id, instance]) => {
+        const { AnswerCards } = instance;
+        const data = message.modules[id];
+        return AnswerCards === undefined || data === undefined ? null : (
+          <AnswerCards key={id} data={data} instance={instance} />
+        );
+      })}
       {message.download !== null && (
         <DownloadMenu
           gpx={message.download.gpx}

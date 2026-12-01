@@ -12,8 +12,9 @@ import {
 import { ERRORS, TURN_ERRORS, UI_STRINGS } from "./constants";
 import { DrawnFeatures } from "./drawnFeatures";
 import { MapActions } from "./mapActions";
+import { createModules } from "./modules";
+import type { ModuleInstance } from "./modules/types";
 import { maskPersonalNumbers } from "./personalNumbers";
-import { RouteLayer } from "./routeLayer";
 import type {
   AiChatApp,
   AiChatOptions,
@@ -40,18 +41,19 @@ export default class AiChatModel {
   #layerControl: LayerControlModel;
   #store = new ChatStore();
   #actions: MapActions;
-  readonly routeLayer: RouteLayer;
+  /** The chat modules, by id, see modules/index.ts */
+  readonly modules: ReadonlyMap<string, ModuleInstance>;
   /** What the user has drawn with Sketch, or null if the map doesn't allow it */
   readonly drawings: DrawnFeatures | null;
   #conversationId: string | null = null;
   #abort: AbortController | null = null;
 
   constructor(app: AiChatApp, map: OlMap, options: AiChatOptions = {}) {
-    this.routeLayer = new RouteLayer(map);
+    this.modules = createModules(map, app);
     this.#actions = new MapActions({
       app,
       map,
-      routeLayer: this.routeLayer,
+      modules: this.modules,
       store: this.#store,
     });
     this.drawings =

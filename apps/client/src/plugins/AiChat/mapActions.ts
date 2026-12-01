@@ -12,9 +12,8 @@ import {
   collectFeatures,
   downloadFeatures,
   hasGpxContent,
-  routeName,
 } from "./exportDrawn";
-import type { RouteLayer } from "./routeLayer";
+import type { AnswerHandle, ModuleInstance } from "./modules/types";
 import type {
   AiChatApp,
   ChatAction,
@@ -22,14 +21,15 @@ import type {
   DrawnItems,
   FeatureSet,
   Preset,
+  ResultAction,
   SearchSource,
-  ShownRoute,
 } from "./types";
 
 interface MapActionsOptions {
   app: AiChatApp;
   map: OlMap;
-  routeLayer: RouteLayer;
+  /** The chat modules, by id, see modules/index.ts */
+  modules: ReadonlyMap<string, ModuleInstance>;
   /** Where the notices and the download state of each answer go */
   store: Pick<ChatStore, "addNotice" | "updateMessage">;
 }
@@ -41,22 +41,20 @@ interface MapActionsOptions {
 export class MapActions {
   #app: AiChatApp;
   #olMap: OlMap;
-  #routeLayer: RouteLayer;
+  #modules: ReadonlyMap<string, ModuleInstance>;
   #store: MapActionsOptions["store"];
   #layerControl: LayerControlModel;
   #toolControl: ToolControlModel;
   #presets: Preset[];
   /** What each answer drew, by its id, for the downloads */
   #drawn = new Map<number, DrawnItems>();
-  /** Counts what was shown or cleared, so that a slow fetch can't win. */
-  #routesShown = 0;
   /** Whether this conversation has put results in Search, that are still there */
   #searchShown = false;
 
-  constructor({ app, map, routeLayer, store }: MapActionsOptions) {
+  constructor({ app, map, modules, store }: MapActionsOptions) {
     this.#app = app;
     this.#olMap = map;
-    this.#routeLayer = routeLayer;
+    this.#modules = modules;
     this.#store = store;
     this.#layerControl = app.layerControl;
     this.#toolControl = app.toolControl;
@@ -74,13 +72,12 @@ export class MapActions {
   }
 
   /**
-   * @summary Remove the routes and the search results that the chat drew.
+   * @summary Remove what the modules and the search results drew.
    * @description Search is only cleared if the chat put results there, so that
    * a search the user made without the chat is left alone.
    */
   clearMap(): void {
-    this.#routesShown += 1;
-    this.#routeLayer.clear();
+    this.#modules.forEach((module) => module.clear());
     if (this.#searchShown && this.#getSearchModel() !== null) {
       this.#app.globalObserver.publish("search.clearResults");
     }
@@ -89,7 +86,7 @@ export class MapActions {
 
   /**
    * @summary Download what an answer drew on the map, also after newer answers
-   * have replaced it there. Routes that are unchecked on the map are left out.
+   * have replaced it there. A module may leave out what is hidden on the map.
    */
   download(answerId: number, format: DownloadFormat): void {
     const drawn = this.#drawn.get(answerId);
@@ -98,7 +95,8 @@ export class MapActions {
     }
     const features = collectFeatures(
       drawn,
-      this.#routeLayer,
+      this.#modules,
+      format,
       this.#app.plugins.search?.options ?? {}
     );
     const projection = this.#olMap.getView().getProjection();
@@ -154,13 +152,7 @@ export class MapActions {
         this.#showFeatures(action.collections, answerId);
         break;
       case "show_result":
-        if (action.module === "routing") {
-          const routes = action.items as unknown as ShownRoute[];
-          void this.#showRoutes(routes, answerId, signal);
-        } else {
-          console.warn("AiChat: no module for", action.module);
-          this.#store.addNotice(answerId, UI_STRINGS.eventFailed);
-        }
+        this.#showResult(action, answerId, signal);
         break;
       case "clear_features":
         if (this.#getSearchModel() === null) {
@@ -193,19 +185,19 @@ export class MapActions {
     answerId: number,
     update: (drawn: DrawnItems) => Partial<DrawnItems>
   ): void {
-    const before = this.#drawn.get(answerId) ?? {
-      routes: [],
-      routesShownId: null,
-      routeNames: [],
-      features: [],
-    };
+    const before = this.#drawn.get(answerId) ?? { modules: {}, features: [] };
     const drawn = { ...before, ...update(before) };
     this.#drawn.set(answerId, drawn);
-    const empty =
-      drawn.routes.every((route) => route === null) &&
-      drawn.features.length === 0;
+    const offers = [...this.#modules].flatMap(([id, module]) =>
+      drawn.modules[id] === undefined || module.downloads === undefined
+        ? []
+        : [module.downloads(drawn.modules[id])]
+    );
+    const any = drawn.features.length > 0 || offers.some((offer) => offer.any);
+    const gpx =
+      hasGpxContent(drawn.features) || offers.some((offer) => offer.gpx);
     this.#store.updateMessage(answerId, () => ({
-      download: empty ? null : { gpx: hasGpxContent(drawn) },
+      download: any ? { gpx } : null,
     }));
   }
 
@@ -245,46 +237,42 @@ export class MapActions {
   }
 
   /**
-   * @summary Show the details under the answer, and fetch the geometry straight
-   * from the MCP server, so it never passes Backend or the model.
+   * @summary Hand the results to the module named in the action, which shows
+   * them under the answer and on the map.
    */
-  async #showRoutes(
-    routes: ShownRoute[],
+  #showResult(
+    { module: id, items }: ResultAction,
     answerId: number,
     signal: AbortSignal
-  ): Promise<void> {
-    const shown = ++this.#routesShown;
-    this.#store.updateMessage(answerId, () => ({
-      routes: routes.map((route) => route.summary),
-      routesShownId: shown,
-    }));
-    // Cross-origin calls to another server, so no cookies and not hfetch
-    const results = await Promise.allSettled(
-      routes.map(async ({ url }) => {
-        const response = await fetch(url, { credentials: "omit", signal });
-        if (!response.ok) {
-          throw new Error(`Status ${response.status}`);
-        }
-        return (await response.json()) as object;
-      })
-    );
-    // Routes shown or cleared since then win, however slow these were
-    if (shown !== this.#routesShown || signal.aborted) {
+  ): void {
+    const module = this.#modules.get(id);
+    if (module === undefined) {
+      // A newer Backend can have servers that this client has no module for
+      console.warn("AiChat: no module for", id);
+      this.#store.addNotice(answerId, UI_STRINGS.eventFailed);
       return;
     }
-    const collections = results.map((r) =>
-      r.status === "fulfilled" ? r.value : null
-    );
-    this.#routeLayer.show(collections, shown);
-    this.#addDrawn(answerId, () => ({
-      routes: collections,
-      routesShownId: shown,
-      routeNames: routes.map(({ summary }, i) => routeName(summary, i)),
-    }));
-    const failed = results.filter((r) => r.status === "rejected");
-    if (failed.length > 0) {
-      console.error("AiChat: couldn't show routes", failed);
-      this.#store.addNotice(answerId, UI_STRINGS.routeUnavailable);
-    }
+    const answer: AnswerHandle = {
+      id: answerId,
+      signal,
+      notice: (text) => this.#store.addNotice(answerId, text),
+      setCard: (data) =>
+        this.#store.updateMessage(answerId, ({ modules }) => ({
+          modules: { ...modules, [id]: data },
+        })),
+      setDrawn: (data) =>
+        this.#addDrawn(answerId, ({ modules }) => ({
+          modules: { ...modules, [id]: data },
+        })),
+    };
+    module.show(items, answer).catch((error: unknown) => {
+      if (!signal.aborted) {
+        console.error(
+          `AiChat: the ${id} module couldn't show its results`,
+          error
+        );
+        this.#store.addNotice(answerId, UI_STRINGS.eventFailed);
+      }
+    });
   }
 }
