@@ -22,7 +22,8 @@ events. The route lives in `controllers/ai/`, everything else here.
    keywords only.
 4. Optional: instructions in `App_Data/ai/instructions.md` (all maps) and
    `App_Data/ai/<map>.instructions.md` (one map), added to the system prompt.
-5. Optional: MCP servers, with `AI_<NAME>_MCP_*`.
+5. Optional: MCP servers, with `AI_<NAME>_MCP_*`, see
+   [Adding an MCP server](#adding-an-mcp-server).
 
 The vendor SDKs and this whole folder are loaded on the first request, so an
 install with the chat off never loads them. A missing provider, key or model
@@ -109,6 +110,7 @@ Tools are provider independent and live in `tools/`. Each has a `kind`:
 | `tools/featureTools.ts`    | `search_features`, `show_features`, `clear_features`                                                                                          |
 | `tools/suggestionTools.ts` | `suggest_follow_ups`, only on maps with `suggestions: true`                                                                                   |
 | routing MCP                | `route`, `multi_stop_route`, `travel_time_matrix`, `reachable_within`, `find_street`, `road_info`, `line_info`, `nearest_stops`, `show_route` |
+| other MCP servers          | `<name>_<tool>` for each of the server's tools that is used, see below                                                                        |
 
 A tool with `endsTurn` is called last, after the answer: when a model call asks
 for nothing else, the turn ends without handing its result back, which saves a
@@ -137,17 +139,57 @@ built-in tools come first and extensions are appended in a fixed order.
 
 ### Adding an MCP server
 
-1. Add `AI_<NAME>_MCP_URL`, `_TOKEN`, `_EXPOSURE` and `_TIMEOUT_MS` to `.env`
-   and `.env.example`.
-2. Add `mcp/servers/<name>/` with a `create<Name>Extension(config)` that
-   returns a `ToolExtension`: `load()` gives its tools and prompt section, and
-   `unavailablePrompt` tells the model why it can't answer while the server is
-   down.
-3. List it in `SERVERS` in `mcp/servers/index.ts`.
+There are two ways. Both start in `.env`: a server named `<name>` is on when
+`AI_<NAME>_MCP_URL` and `AI_<NAME>_MCP_TOKEN` are set, and for now it also
+needs `AI_<NAME>_MCP_EXPOSURE=model` (see the security model). The names are
+found by scanning the environment, so there is no list to add it to. The env
+`<NAME>`, the module's `name`, the `module` of its `show_result` events and the
+client module's `id` are the same string, in lower case, such as `routing`.
 
-Use `mcp/mcpTools.ts` (`bridgeTool`, `callMcp`) to wrap the server's tools, and
-`mcp/mcpSchema.ts` to turn its schemas into the strict subset. An extension
-that fails to load is retried at most once a minute, and only new
+**Settings only.** A server without a module of its own gets
+`mcp/genericModule.ts`:
+
+- Only its tools marked `readOnlyHint: true` are used. They run in parallel
+  and a failed call is made once more, which is only safe for tools that just
+  read.
+- `AI_<NAME>_MCP_TOOLS=a,b` uses exactly those tools instead, also without the
+  mark, as the admin vouches for them. Such a tool runs as an `action`, in
+  order, and is called once, without a retry.
+- The model sees each tool as `<name>_<tool>`, with any character but
+  `a-zA-Z0-9_-` turned into `_`. A name over 64 characters or already in use
+  is left out with a warning, as is a schema that can't be converted.
+- Results that aren't a JSON object, such as plain text, reach the model as
+  `{ text }`. A result over 20 000 characters as JSON is an error instead, so
+  one tool can't use up a turn.
+- Its prompt section is a short default, then the server's own instructions.
+
+**A module.** For a server that needs more, such as its own tools, a map layer
+or cards under the answer:
+
+1. Add `mcp/servers/<name>/index.ts` exporting a `McpModule` (`mcp/module.ts`):
+   its `name`, its `dir` (`new URL(".", import.meta.url)`), the `exposures` it
+   works with, and `buildTools(server, available)`, which turns the server's
+   tool list into the chat's tools. Without `buildTools` the generic bridging
+   is used. List it in `MODULES` in `mcp/servers/index.ts`.
+2. Put Hajk's rules for its tools in `prompt.md` in the same folder, and what
+   the model should say while the server is down in `unavailable.md`. Both are
+   read at startup, and `npm run compile` ships them.
+3. To show results in the browser, have a tool return a `show_result` event
+   with `module: "<name>"` and add a client module, see the client README.
+
+A module imports the chat only through `mcp/moduleApi.ts` (`bridgeTool`,
+`callMcp`, `ToolError`, the feature geometry helpers and the types). A lint
+rule enforces it. The rule matches the import as written, so a module has no
+subfolders: all its files sit directly in `mcp/servers/<name>/`.
+
+**Prompt text.** A server's section of the system prompt is the module's
+`prompt.md`, then "The <name> service's own description follows." and the
+server's own MCP `instructions`, capped at 8000 characters. An installation can
+add to it in `App_Data/ai/mcp/<name>.md`, for example local names for places.
+That file is read for each new conversation, like `instructions.md`, so an
+edit applies without a restart. It isn't used while the server is down.
+
+An extension that fails to load is retried at most once a minute, and only new
 conversations get its tools.
 
 ## Layer search
@@ -232,7 +274,7 @@ Both have held-out questions behind `--final`. Don't tune on those.
 | `conversations.ts`               | Conversation store and daily turn counter                |
 | `config.ts`                      | Reads `AI_*` settings                                    |
 | `prompt.ts`                      | System prompt and user message, including the group tree |
-| `instructions.ts`                | Reads `App_Data/ai/*.md`                                 |
+| `instructions.ts`                | Reads `App_Data/ai/*.md` and `App_Data/ai/mcp/<name>.md` |
 | `mapState.ts`                    | Sanitizes and renders the browser's map state            |
 | `access.service.ts`              | Per-user catalog, access checks                          |
 | `catalog.service.ts`, `catalog/` | Raw catalog per map, from the configs                    |
@@ -240,7 +282,8 @@ Both have held-out questions behind `--final`. Don't tune on those.
 | `tools.ts`, `tools/`             | Tool definitions, registry, schemas, events              |
 | `toolSupport.ts`                 | `ToolError` and shared helpers                           |
 | `features/`                      | WFS search, filters, drawn features                      |
-| `mcp/`                           | MCP client, schema bridge, exposure, server extensions   |
+| `mcp/`                           | MCP client, schema bridge, exposure, module contract     |
+| `mcp/servers/`                   | The modules, one folder each, and the env scan           |
 | `providers/`                     | Anthropic and OpenAI behind one interface                |
 | `locale.ts`                      | Sorting and matching for the map's language              |
 | `../../controllers/ai/`          | The route, request validation and SSE streaming          |

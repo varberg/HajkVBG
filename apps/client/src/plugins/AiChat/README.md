@@ -2,7 +2,8 @@
 
 A chat window where users ask about the map in plain language. The assistant
 finds layers, turns them on and off, changes the background, opens tools, goes
-to places, searches WFS data and, with the routing MCP server, shows routes.
+to places, searches WFS data and, through modules for MCP servers such as
+routing, shows their results.
 
 The client is thin. The model, the tools, the layer search and all access checks
 live in Backend (`apps/backend/server/apis/v2/services/ai/`). The client sends a
@@ -46,16 +47,16 @@ renders and acts on.
 
 ### Options
 
-| Option                                                    | Used by | Description                                                                                                                |
-| --------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `title`                                                   | Client  | Window title. Default `AI-chatt`.                                                                                          |
-| `description`                                             | Client  | Tooltip and drawer text.                                                                                                   |
-| `introText`                                               | Client  | Shown before the first question. Lines starting with `•` or `-` become clickable examples.                                 |
+| Option                                                    | Used by | Description                                                                                                                                                                                                 |
+| --------------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `title`                                                   | Client  | Window title. Default `AI-chatt`.                                                                                                                                                                           |
+| `description`                                             | Client  | Tooltip and drawer text.                                                                                                                                                                                    |
+| `introText`                                               | Client  | Shown before the first question. Lines starting with `•` or `-` become clickable examples.                                                                                                                  |
 | `privacyPolicyUrl`                                        | Client  | Web page that the intro's warning links to ("Läs mer i kommunens integritetspolicy"), and the warning under the input too ("Läs mer om GDPR"), so it's always there. Without it, the warnings have no link. |
-| `drawnFeatures`                                           | Client  | Whether users may share their Sketch drawings. On unless `false`.                                                          |
-| `suggestions`                                             | Backend | Whether answers end with 2–3 clickable follow-up questions. Off unless `true`.                                             |
-| `target`, `position`, `width`, `height`, `visibleAtStart` | Client  | The usual window options.                                                                                                  |
-| `featureSources`                                          | Backend | WFS sources the assistant may query, see below. Opt-in: without it there's no feature search.                              |
+| `drawnFeatures`                                           | Client  | Whether users may share their Sketch drawings. On unless `false`.                                                                                                                                           |
+| `suggestions`                                             | Backend | Whether answers end with 2–3 clickable follow-up questions. Off unless `true`.                                                                                                                              |
+| `target`, `position`, `width`, `height`, `visibleAtStart` | Client  | The usual window options.                                                                                                                                                                                   |
+| `featureSources`                                          | Backend | WFS sources the assistant may query, see below. Opt-in: without it there's no feature search.                                                                                                               |
 
 **`featureSources`** – each entry is `{ id, description, extraFields? }`:
 
@@ -96,8 +97,8 @@ AiChatView ── send ──▶ AiChatModel ── POST /api/v2/ai/chat ──�
              ChatStore (state)       MapActions (map side effects)
                   │                     │
              AiChatView renders     LayerControlModel, ToolControlModel,
-             messages, layer        Search, Preset, RouteLayer
-             lists, route cards
+             messages, layer        Search, Preset, the chat modules
+             lists, module cards
 ```
 
 - **`start`** carries the conversation id. Conversations live in Backend's
@@ -107,7 +108,9 @@ AiChatView ── send ──▶ AiChatModel ── POST /api/v2/ai/chat ──�
 - **`text`** is a piece of the answer, rendered as Markdown. Images are not
   rendered and only `http(s)` links are, since answers can quote layer metadata.
 - **`tool_status`** drives the status line ("Söker bland lagren…"). The texts
-  are in `TOOL_STATUS` in `constants.ts`.
+  are in `TOOL_STATUS` in `constants.ts`, and each module's `toolStatus`.
+  Other tools, such as those of an MCP server without a module, show
+  "Tänker…".
 - **`layers`** is a list of layers under the answer, with a checkbox, radio
   button or "Gå till" each. They follow the map through `useLayerVisibility`.
 - **`action`** is something to do on the map. Backend has already checked that
@@ -126,8 +129,8 @@ Stopping an answer aborts the fetch, which makes Backend discard the turn.
 | `open_plugin` / `close_plugin` | `toolControl.showTool()` / `hideTool()`                              |
 | `go_to_place`                  | Publishes `preset.selectPreset` with the preset from the map config  |
 | `show_features`                | Publishes `search.showFeatureCollections`, so results show in Search |
-| `clear_features`               | Clears the routes and the Search results                             |
-| `show_route`                   | Shows route cards, and fetches the geometry into `RouteLayer`        |
+| `clear_features`               | Clears what the modules drew and the Search results                  |
+| `show_result`                  | Hands the items to the module named in `module`, see below           |
 
 A client that gets an action or event it doesn't know warns in the console and
 carries on, so Backend can be upgraded first.
@@ -143,52 +146,78 @@ around it. `DrawnFeatures` only reads the Sketch layer and never changes it.
 Circles become polygons and long freehand lines are simplified. Backend has
 the same limits, see `services/ai/features/drawn.ts`.
 
+### Modules
+
+Results of an MCP server that the chat shows, beyond the answer's text, come
+from a module in `modules/`, one folder per server. Backend sends them as a
+`show_result` action whose `module` is the server's name, the same string as
+the module's `id`. Without a module of that id, the answer gets a notice.
+
+A module (`modules/types.ts`) is a `ChatModule` with an `id`, the status texts
+of its tools in `toolStatus`, and `create({ map, app })`, which gives one
+`ModuleInstance` per chat window:
+
+- `show(items, answer)` shows the items of one `show_result`. Through the
+  `answer` handle it can add a notice, `setCard` (what its `AnswerCards`
+  shows under the answer, kept in `ChatMessage.modules[id]`) and `setDrawn`
+  (what it drew, kept in `DrawnItems.modules[id]` for the downloads).
+- `clear()` removes what it drew, as for a new conversation or
+  `clear_features`.
+- `AnswerCards`, `downloads(drawn)` and `exportFeatures(drawn, format)` are
+  optional: the cards under an answer, what the download menu offers, and the
+  named and styled features to download, without what the format can't hold.
+
+To add one: a folder in `modules/` with an `index.ts` exporting the
+`ChatModule`, and one line in `MODULES` in `modules/index.ts`. Its texts live in
+its own folder. The Backend side is in the AI README, "Adding an MCP server".
+
 ### Routes
 
-Routing comes from an MCP server that Backend calls (`AI_ROUTING_MCP_*`). The
-model only sees a summary. The geometry is fetched by the browser straight from
-the MCP server through a signed URL, so it never passes Backend or the model.
-That server must therefore be reachable from the browser, and allow this site
-in its CORS origins.
+The routing module (`modules/routing/`) shows routes, reachable areas, lines
+and nearest stops from the routing MCP server (`AI_ROUTING_MCP_*`). The model
+only sees a summary. The geometry is fetched by the browser straight from the
+MCP server through a signed URL, so it never passes Backend or the model. That
+server must therefore be reachable from the browser, and allow this site in its
+CORS origins.
 
 Routes are drawn in `RouteLayer`, a system layer that is not in the layer
 switcher or the URL. Each answer's routes replace the ones before, and the
 checkboxes on the route cards only work while that answer's routes are on the
-map.
+map. Unchecked routes are left out of the downloads, and so are closed roads in
+GPX.
 
 ### Downloads
 
 An answer that drew something gets a download menu: **KML** (with styles,
 opens in Sketch), **GPX** (points and lines only) and **GeoJSON**. All are in
 WGS84. Each answer keeps its own copy, so it can be downloaded after newer
-answers have replaced it on the map. Routes unchecked on the map are left out.
+answers have replaced it on the map. What the modules drew comes from their
+`exportFeatures`.
 
 ## Files
 
-| File                                                 | Purpose                                                     |
-| ---------------------------------------------------- | ----------------------------------------------------------- |
-| `AiChat.tsx`                                         | Plugin entry, `BaseWindowPlugin` wrapper                    |
-| `AiChatModel.ts`                                     | Owns the conversation, sends questions, handles events      |
-| `chatStore.ts`                                       | State for `useSyncExternalStore`, notifies once per frame   |
-| `chatTransport.ts`                                   | The POST, error codes, and parsing events                   |
-| `sse.ts`                                             | Server-sent events over `fetch` (`EventSource` can't POST)  |
-| `mapActions.ts`                                      | Runs actions on the map, keeps what each answer drew        |
-| `drawnFeatures.ts`                                   | Reads Sketch drawings to share                              |
-| `personalNumbers.ts`                                 | Masks personal numbers before a question is sent            |
-| `routeLayer.ts`                                      | The layer that shows routes and reachable areas             |
-| `routeStyles.ts`                                     | Route colors and styles, on the map and in downloads        |
-| `routeFormat.ts`                                     | Formatting of times, distances and frequencies              |
-| `exportDrawn.ts`                                     | KML, GPX and GeoJSON downloads                              |
-| `AiChatView.tsx`                                     | The window: message list, status, input                     |
-| `IntroPanel.tsx`                                     | The intro, its example questions and the warning            |
-| `SuggestionList.tsx`                                 | Questions to send with a click                              |
-| `ChatMessageItem.tsx`                                | One message, with its Markdown, layers, routes and notices  |
-| `LayerResultList.tsx`                                | The layer list under an answer                              |
-| `RouteCard.tsx`, `RouteDetails.tsx`, `RouteRows.tsx` | A route's summary and its details                           |
-| `DownloadMenu.tsx`                                   | The download menu                                           |
-| `DrawnToggle.tsx`                                    | The "share drawings" switch                                 |
-| `constants.ts`                                       | All user-facing text, error texts, limits                   |
-| `types.ts`                                           | Options, props, and the event and action types from Backend |
+| File                                   | Purpose                                                     |
+| -------------------------------------- | ----------------------------------------------------------- |
+| `AiChat.tsx`                           | Plugin entry, `BaseWindowPlugin` wrapper                    |
+| `AiChatModel.ts`                       | Owns the conversation, sends questions, handles events      |
+| `chatStore.ts`                         | State for `useSyncExternalStore`, notifies once per frame   |
+| `chatTransport.ts`                     | The POST, error codes, and parsing events                   |
+| `sse.ts`                               | Server-sent events over `fetch` (`EventSource` can't POST)  |
+| `mapActions.ts`                        | Runs actions on the map, keeps what each answer drew        |
+| `drawnFeatures.ts`                     | Reads Sketch drawings to share                              |
+| `personalNumbers.ts`                   | Masks personal numbers before a question is sent            |
+| `exportDrawn.ts`                       | KML, GPX and GeoJSON downloads                              |
+| `AiChatView.tsx`                       | The window: message list, status, input                     |
+| `IntroPanel.tsx`                       | The intro, its example questions and the warning            |
+| `SuggestionList.tsx`                   | Questions to send with a click                              |
+| `ChatMessageItem.tsx`                  | One message, with its Markdown, layers, cards and notices   |
+| `LayerResultList.tsx`                  | The layer list under an answer                              |
+| `DownloadMenu.tsx`                     | The download menu                                           |
+| `DrawnToggle.tsx`                      | The "share drawings" switch                                 |
+| `constants.ts`                         | All user-facing text, error texts, limits                   |
+| `types.ts`                             | Options, props, and the event and action types from Backend |
+| `modules/types.ts`, `modules/index.ts` | The module contract, and the list of modules                |
+| `modules/routing/`                     | Route layer, styles, cards, downloads and texts             |
 
 ## Development notes
 
@@ -202,11 +231,12 @@ answers have replaced it on the map. Routes unchecked on the map are left out.
   `services/ai/orchestrator.ts` and `tools/events.ts` send. When adding an
   action, add it to `ChatAction` and the switch in `MapActions.runAction`. The
   `never` check there fails the build if you forget.
-- **New tools need a status text** in `TOOL_STATUS`, or the status line falls
-  back to "Tänker…".
+- **New tools need a status text** in `TOOL_STATUS`, or a module's
+  `toolStatus` for its tools, or the status line falls back to "Tänker…".
 - **Use the shared models.** Layers go through `LayerControlModel` and tools
   through `ToolControlModel`, as everywhere else in the client.
-- **Text is Swedish** and lives in `constants.ts`.
+- **Text is Swedish** and lives in `constants.ts`, or a module's own
+  `strings.ts`.
 - **Sensitive data.** The input warns against personal data, as questions go
   to a cloud model. Swedish personal and coordination numbers in a question or
   a drawing's title are masked with `x` before they're sent
