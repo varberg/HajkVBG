@@ -134,6 +134,7 @@ interface Setup {
   now?: () => number;
   wfs?: WfsAccess;
   instructions?: (map: string) => Promise<string | null>;
+  mcpInstructions?: (name: string) => Promise<string | null>;
 }
 
 const noWfs: WfsAccess = {
@@ -152,8 +153,9 @@ const orchestrator = (setup: Setup) =>
       getUserCatalog:
         setup.access ?? (async (map) => ({ ...userCatalog(), map })),
     },
-    instructions: setup.instructions && {
-      getInstructions: setup.instructions,
+    instructions: (setup.instructions || setup.mcpInstructions) && {
+      getInstructions: setup.instructions ?? (async () => null),
+      getMcpInstructions: setup.mcpInstructions,
     },
     now: setup.now,
   });
@@ -1013,6 +1015,79 @@ describe("instructions", () => {
     const { provider, systems } = recordingProvider();
     await ask(orchestrator({ provider }));
     assert.equal(systems[0].includes("has added these instructions"), false);
+  });
+});
+
+describe("MCP server instructions from App_Data", () => {
+  const registryWith = (up: boolean): ToolRegistry => ({
+    tools: [],
+    run: async () => ({ content: "{}", isError: false, events: [] }),
+    promptSections: [
+      {
+        extension: "routing",
+        text: up ? "Routing." : "No routing.",
+        loaded: up,
+      },
+    ],
+  });
+
+  function recordingProvider() {
+    const fake = fakeProvider();
+    const systems: string[] = [];
+    const provider: ChatProvider = {
+      ...fake.provider,
+      createSession(options) {
+        systems.push(options.system);
+        return fake.provider.createSession(options);
+      },
+    };
+    return { provider, systems };
+  }
+
+  test("follow the section of a loaded server", async () => {
+    const { provider, systems } = recordingProvider();
+    const asked: string[] = [];
+    const chat = orchestrator({
+      provider,
+      registry: registryWith(true),
+      mcpInstructions: async (name) => {
+        asked.push(name);
+        return "Säg Centrum.";
+      },
+    });
+    await ask(chat);
+    assert.deepEqual(asked, ["routing"]);
+    const system = systems[0];
+    assert.ok(system.indexOf("Routing.") < system.indexOf("Säg Centrum."));
+    assert.ok(system.includes("about the routing service"));
+  });
+
+  test("are left out while the server is unavailable", async () => {
+    const { provider, systems } = recordingProvider();
+    const chat = orchestrator({
+      provider,
+      registry: registryWith(false),
+      mcpInstructions: async () => "Säg Centrum.",
+    });
+    await ask(chat);
+    assert.ok(systems[0].includes("No routing."));
+    assert.ok(!systems[0].includes("Säg Centrum."));
+  });
+
+  test("are read once per conversation", async () => {
+    const { provider } = recordingProvider();
+    let reads = 0;
+    const chat = orchestrator({
+      provider,
+      registry: registryWith(true),
+      mcpInstructions: async () => {
+        reads += 1;
+        return null;
+      },
+    });
+    const { conversationId } = await ask(chat);
+    await ask(chat, { conversationId });
+    assert.equal(reads, 1);
   });
 });
 

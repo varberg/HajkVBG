@@ -137,7 +137,9 @@ describe("extensions that can't load", () => {
   test("tell the model that they are unavailable", async () => {
     const { registry } = flaky();
     await registry.refresh();
-    assert.deepEqual(registry.promptSections, ["Routing is unavailable."]);
+    assert.deepEqual(registry.promptSections, [
+      { extension: "routing", text: "Routing is unavailable.", loaded: false },
+    ]);
     assert.ok(!registry.tools.some((t) => t.name === "route"));
   });
 
@@ -146,7 +148,9 @@ describe("extensions that can't load", () => {
     await registry.refresh();
     comeBack();
     await registry.refresh();
-    assert.deepEqual(registry.promptSections, ["Routing."]);
+    assert.deepEqual(registry.promptSections, [
+      { extension: "routing", text: "Routing.", loaded: true },
+    ]);
   });
 
   test("a turn starting during a load waits for it", async () => {
@@ -165,7 +169,9 @@ describe("extensions that can't load", () => {
     const second = registry.refresh().then(() => registry.promptSections);
     finish();
     await first;
-    assert.deepEqual(await second, ["Routing."]);
+    assert.deepEqual(await second, [
+      { extension: "routing", text: "Routing.", loaded: true },
+    ]);
   });
 
   test("keep the built-in tools first, in the same order", async () => {

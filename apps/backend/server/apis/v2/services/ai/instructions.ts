@@ -9,6 +9,8 @@ const logger = log4js.getLogger("service.ai.instructions");
 /** The folder in App_Data. A folder, so that it's never listed as a map. */
 const FOLDER = "ai";
 const SHARED_FILE = "instructions.md";
+/** In FOLDER: one `<name>.md` per MCP server, see getMcpInstructions. */
+const MCP_FOLDER = "mcp";
 
 // The text is sent on every turn, so a long one costs on every question
 const LONG_INSTRUCTIONS = 10_000;
@@ -25,7 +27,8 @@ export interface InstructionsServiceOptions {
 /**
  * @summary Reads the instructions that an installation adds to the system
  * prompt: `App_Data/ai/instructions.md` for all maps, then
- * `App_Data/ai/<map>.instructions.md` for one map. Both are optional.
+ * `App_Data/ai/<map>.instructions.md` for one map. Both are optional, as is
+ * `App_Data/ai/mcp/<name>.md` for one MCP server.
  * @description They stay on the server, unlike the map config. Every read
  * compares mtime and size, as in informative/documentCache.js, so an edited
  * file applies to the next new conversation without a restart.
@@ -66,6 +69,20 @@ export class InstructionsService {
       }
     }
 
+    return text === "" ? null : text;
+  }
+
+  /**
+   * @summary What an installation adds to the prompt of one MCP server, from
+   * `App_Data/ai/mcp/<name>.md`, such as local names for places it covers.
+   * @returns The text, or null if the file is missing or empty
+   * @throws {InvalidPathError} If the name isn't valid
+   */
+  async getMcpInstructions(name: string): Promise<string | null> {
+    const safeName: string = validateMapName(name);
+    const text = await this.#read(
+      resolvePathUnder(this.#dir, MCP_FOLDER, `${safeName}.md`)
+    );
     return text === "" ? null : text;
   }
 

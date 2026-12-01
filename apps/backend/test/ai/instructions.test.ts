@@ -97,4 +97,45 @@ describe("InstructionsService", () => {
     fs.mkdirSync(path.join(aiDir, "demo.instructions.md"));
     assert.equal(await service().getInstructions("demo"), "Delad text.");
   });
+
+  describe("getMcpInstructions", () => {
+    test("reads App_Data/ai/mcp/<name>.md", async () => {
+      fs.mkdirSync(path.join(aiDir, "mcp"));
+      write("mcp/routing.md", "  Kalla Centrum för Torget.\n");
+      assert.equal(
+        await service().getMcpInstructions("routing"),
+        "Kalla Centrum för Torget."
+      );
+      assert.equal(await service().getMcpInstructions("other"), null);
+    });
+
+    test("is null without the folder", async () => {
+      assert.equal(await service().getMcpInstructions("routing"), null);
+    });
+
+    test("applies an edited file without a restart", async () => {
+      fs.mkdirSync(path.join(aiDir, "mcp"));
+      const instructions = service();
+      write("mcp/routing.md", "Gammal.");
+      assert.equal(await instructions.getMcpInstructions("routing"), "Gammal.");
+      write("mcp/routing.md", "Ny text.");
+      fs.utimesSync(
+        path.join(aiDir, "mcp/routing.md"),
+        new Date(),
+        new Date(Date.now() + 5000)
+      );
+      assert.equal(
+        await instructions.getMcpInstructions("routing"),
+        "Ny text."
+      );
+    });
+
+    test("rejects a name that isn't one", async () => {
+      for (const name of ["../instructions", "a.b", ""]) {
+        await assert.rejects(service().getMcpInstructions(name), {
+          name: "InvalidPathError",
+        });
+      }
+    });
+  });
 });

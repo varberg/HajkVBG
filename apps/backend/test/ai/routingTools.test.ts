@@ -18,12 +18,8 @@ import type {
 import { McpResultStore } from "../../server/apis/v2/services/ai/mcp/mcpResults.ts";
 import { representativePoint } from "../../server/apis/v2/services/ai/features/points.ts";
 import { sridOf } from "../../server/apis/v2/services/ai/mcp/servers/routing/location.ts";
-import {
-  MAX_SERVER_INSTRUCTIONS,
-  ROUTING_INSTRUCTIONS,
-  buildRoutingPrompt,
-  buildRoutingTools,
-} from "../../server/apis/v2/services/ai/mcp/servers/routing/routingTools.ts";
+import { readModuleText } from "../../server/apis/v2/services/ai/mcp/modulePrompt.ts";
+import { buildRoutingTools } from "../../server/apis/v2/services/ai/mcp/servers/routing/routingTools.ts";
 import { createRegistry } from "../../server/apis/v2/services/ai/tools.ts";
 import type {
   ToolContext,
@@ -266,39 +262,26 @@ const shownRoute = (events: ToolEvent[]) => {
 
 const show = (...ids: string[]) => ({ result_ids: ids });
 
-describe("buildRoutingPrompt", () => {
-  const PREFACE = "The routing service's own description follows.";
+describe("routing prompt.md", () => {
+  const ROUTING_DIR = new URL(
+    "../../server/apis/v2/services/ai/mcp/servers/routing/",
+    import.meta.url
+  );
+  const { prompt, unavailable } = readModuleText(ROUTING_DIR);
+
+  test("has the rules and the unavailable text", () => {
+    assert.ok(prompt?.startsWith("Routing:"));
+    assert.ok(unavailable?.startsWith("Routing:"));
+  });
 
   test("has no place, data source or tool that the chat doesn't keep", () => {
     for (const word of ["Varberg", "Hallandstrafiken", "NVDB", "data_status"]) {
-      assert.ok(!ROUTING_INSTRUCTIONS.includes(word), word);
+      assert.ok(!prompt!.includes(word), word);
     }
   });
 
-  test("adds the server's instructions unchanged after a preface", () => {
-    const { instructions } = snapshot();
-    const prompt = buildRoutingPrompt(instructions);
-    assert.ok(prompt.startsWith(ROUTING_INSTRUCTIONS));
-    assert.ok(prompt.includes(PREFACE));
-    assert.ok(prompt.endsWith(instructions.trim()));
-    assert.ok(prompt.indexOf(PREFACE) < prompt.indexOf(instructions.trim()));
-  });
-
-  test("is only Hajk's rules without server instructions", () => {
-    assert.equal(buildRoutingPrompt(null), ROUTING_INSTRUCTIONS);
-    assert.equal(buildRoutingPrompt("  "), ROUTING_INSTRUCTIONS);
-  });
-
-  test("cuts long server instructions at a sentence", () => {
-    const sentence = "This sentence is about routing. ";
-    const long = sentence.repeat(
-      Math.ceil((MAX_SERVER_INSTRUCTIONS * 2) / sentence.length)
-    );
-    const prompt = buildRoutingPrompt(long);
-    const server = prompt.slice(prompt.indexOf(PREFACE)).split("\n\n")[1];
-    assert.ok(server.length <= MAX_SERVER_INSTRUCTIONS);
-    assert.ok(server.length > MAX_SERVER_INSTRUCTIONS - sentence.length);
-    assert.ok(server.endsWith("routing."));
+  test("says that a drawn feature works as a point and in avoid", () => {
+    assert.match(prompt!, /drawn feature.*point and in `avoid`/);
   });
 });
 
@@ -326,7 +309,9 @@ describe("buildRoutingTools", () => {
   test("the registry adds the tools and the prompt after refresh", async () => {
     const { registry } = await setup();
     assert.ok(registry.tools.some((tool) => tool.name === "route"));
-    assert.deepEqual(registry.promptSections, ["Routing."]);
+    assert.deepEqual(registry.promptSections, [
+      { extension: "routing", text: "Routing.", loaded: true },
+    ]);
   });
 });
 
@@ -372,7 +357,7 @@ describe("createRegistry", () => {
       },
     ]);
     await registry.refresh();
-    assert.ok(!registry.promptSections.includes(""));
+    assert.deepEqual(registry.promptSections, []);
     assert.equal(
       registry.tools.filter((tool) => tool.name === "search_layers").length,
       1

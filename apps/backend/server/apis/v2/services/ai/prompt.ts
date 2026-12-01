@@ -61,7 +61,7 @@ const FEATURE_INSTRUCTIONS = `Searching features:
 // Only on maps that take them, see drawn.ts
 const DRAWN_INSTRUCTIONS = `Drawn features:
 - The map state can have \`drawn\`: shapes that the user drew with the map's drawing tool and chose to share, with an id such as s1, their kind and size, and a title if they gave one. They are the user's own, not data from a source.
-- Use a drawn id wherever a feature id is taken, such as in \`near\`, with \`distance_m\` 0 for what lies inside a drawn area, as a point for routing, or in \`avoid\`. Only the ones in the latest map state can be used.
+- Use a drawn id wherever a tool takes a feature id, such as in \`near\`, with \`distance_m\` 0 for what lies inside a drawn area. Only the ones in the latest map state can be used.
 - If the user mentions something they drew and the map state has no drawn features, tell them to turn on the switch for drawn objects above the message input, which shows once they have drawn something. \`drawnSkipped\` counts drawings that couldn't be used, as they were too many or too detailed.`;
 
 // Only on maps that turn them on, see suggestionTools.ts

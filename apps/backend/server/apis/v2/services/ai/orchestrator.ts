@@ -51,7 +51,11 @@ interface OrchestratorOptions {
   registry: ToolRegistry;
   limits: ChatLimits;
   /** The added instructions from App_Data/ai. Without it, there are none. */
-  instructions?: { getInstructions(map: string): Promise<string | null> };
+  instructions?: {
+    getInstructions(map: string): Promise<string | null>;
+    /** See InstructionsService.getMcpInstructions. */
+    getMcpInstructions?(name: string): Promise<string | null>;
+  };
   now?: () => number;
 }
 
@@ -174,6 +178,36 @@ export class Orchestrator {
   }
 
   /**
+   * @summary What the extensions add to the system prompt, each loaded one
+   * with what the installation adds for it in App_Data/ai/mcp. Read once per
+   * new conversation, so the prompt of a conversation never changes.
+   */
+  async #promptSections(): Promise<string[]> {
+    await this.#registry.refresh?.();
+    const sections = this.#registry.promptSections ?? [];
+    return Promise.all(
+      sections.map(async ({ extension, text, loaded }) => {
+        const added = loaded ? await this.#mcpInstructions(extension) : null;
+        return added === null
+          ? text
+          : `${text}\n\nThe organisation that runs this map has added these instructions about the ${extension} service:\n\n${added}`;
+      })
+    ).then((texts) => texts.filter((text) => text !== ""));
+  }
+
+  async #mcpInstructions(extension: string): Promise<string | null> {
+    try {
+      return (await this.#instructions.getMcpInstructions?.(extension)) ?? null;
+    } catch (error) {
+      // A name that isn't valid as a file name has no file
+      logger.warn(
+        `No added instructions for ${extension}: ${(error as Error).message}`
+      );
+      return null;
+    }
+  }
+
+  /**
    * @summary Check a request and reserve its conversation. This is separate from
    * runTurn so that the checks can end in a plain HTTP error. Whoever gets a
    * Turn from this must pass it on to runTurn, which releases it again.
@@ -185,10 +219,10 @@ export class Orchestrator {
     const userCatalog = await this.#access.getUserCatalog(map, user);
     // Only a new conversation uses them, but reading them is two stats
     const instructions = await this.#instructions.getInstructions(map);
-    if (conversationId === null) {
-      // Only new conversations get the tools of an extension that comes back
-      await this.#registry.refresh?.();
-    }
+    // Only new conversations get the tools of an extension that comes back,
+    // and the prompt, so nothing else needs them
+    const sections =
+      conversationId === null ? await this.#promptSections() : [];
 
     // Nothing below awaits, so two requests can't both pass the running check
     let conversation =
@@ -226,11 +260,7 @@ export class Orchestrator {
       userCatalog.map,
       user,
       this.#provider.createSession({
-        system: buildSystemPrompt(
-          userCatalog,
-          instructions,
-          this.#registry.promptSections
-        ),
+        system: buildSystemPrompt(userCatalog, instructions, sections),
         tools: this.#registry.tools
           .filter((tool) => tool.isAvailable?.(userCatalog) ?? true)
           .map(({ name, description, inputSchema }) => ({

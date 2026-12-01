@@ -76,9 +76,18 @@ export interface ToolRegistry {
    * What the extensions add to the system prompt: the prompt of each loaded
    * one, and the `unavailablePrompt` of each that isn't.
    */
-  readonly promptSections?: string[];
+  readonly promptSections?: PromptSection[];
   /** Try to load the extensions that aren't loaded yet. Never rejects. */
   refresh?(): Promise<void>;
+}
+
+/** One extension's part of the system prompt. */
+export interface PromptSection {
+  /** The extension's name, such as `routing` */
+  extension: string;
+  text: string;
+  /** False for the `unavailablePrompt` of an extension that didn't load */
+  loaded: boolean;
 }
 
 const RETRY_MS = 60_000;
@@ -99,15 +108,21 @@ export function createRegistry(
   const loading = new Map<string, Promise<void>>();
   let all: Tool[] = tools;
   let available = byName(tools);
-  let promptSections: string[] = [];
+  let promptSections: PromptSection[] = [];
 
   const rebuild = () => {
     const parts = extensions.flatMap((e) => loaded.get(e.name) ?? []);
     all = [...tools, ...parts.flatMap((part) => part.tools)];
     available = byName(all);
-    promptSections = extensions.flatMap(
-      (e) => loaded.get(e.name)?.prompt ?? e.unavailablePrompt ?? []
-    );
+    promptSections = extensions.flatMap((e): PromptSection[] => {
+      const part = loaded.get(e.name);
+      if (part !== undefined) {
+        return [{ extension: e.name, text: part.prompt, loaded: true }];
+      }
+      return e.unavailablePrompt === undefined
+        ? []
+        : [{ extension: e.name, text: e.unavailablePrompt, loaded: false }];
+    });
   };
   rebuild();
 

@@ -2,13 +2,16 @@ import log4js from "log4js";
 
 import type { McpServerConfig } from "../../../config.ts";
 import { createMcpConnection } from "../../mcpClient.ts";
+import { composePrompt, readModuleText } from "../../modulePrompt.ts";
 import type { ToolExtension } from "../../../tools.ts";
-import { buildRoutingPrompt, buildRoutingTools } from "./routingTools.ts";
+import { buildRoutingTools } from "./routingTools.ts";
 
 const logger = log4js.getLogger("service.ai.routing");
 
-const ROUTING_UNAVAILABLE = `Routing:
-- The routing service can't be reached right now, so questions about routes, travel times, reachable areas and public transport can't be answered. Say so, and that the user can try again later by starting a new conversation. Never answer them from memory.`;
+// How the chat uses the routing tools, sent once in the system prompt instead
+// of in every tool description. What the routing covers (area, data, modes,
+// public transport) comes from the server's own instructions.
+const TEXT = readModuleText(new URL(".", import.meta.url));
 
 /**
  * @summary Routing by car, bike, walking and public transport, through the
@@ -29,7 +32,9 @@ export function createRoutingExtension(config: McpServerConfig): ToolExtension {
   };
   return {
     name: config.name,
-    unavailablePrompt: ROUTING_UNAVAILABLE,
+    ...(TEXT.unavailable === null
+      ? {}
+      : { unavailablePrompt: TEXT.unavailable }),
     async load() {
       const tools = buildRoutingTools(
         server,
@@ -47,7 +52,14 @@ export function createRoutingExtension(config: McpServerConfig): ToolExtension {
           `Couldn't read the routing server's instructions: ${(error as Error).message}`
         );
       }
-      return { tools, prompt: buildRoutingPrompt(instructions) };
+      return {
+        tools,
+        prompt: composePrompt({
+          name: config.name,
+          modulePrompt: TEXT.prompt,
+          serverInstructions: instructions,
+        }),
+      };
     },
   };
 }
