@@ -1,30 +1,40 @@
 import log4js from "log4js";
 
-import { readMcpServerConfig } from "../../config.ts";
-import type { McpServerConfig } from "../../config.ts";
+import { listMcpServerNames, readMcpServerConfig } from "../../config.ts";
 import type { ToolExtension } from "../../tools.ts";
-import { createRoutingExtension } from "./routing/index.ts";
+import { genericModule } from "../genericModule.ts";
+import { createExtension } from "../module.ts";
+import type { McpModule } from "../module.ts";
+import { routing } from "./routing/index.ts";
 
 const logger = log4js.getLogger("service.ai.mcp");
 
 /**
- * The MCP servers the chat knows, by the `<NAME>` of their `AI_<NAME>_MCP_*`
- * settings. To add one: set its `AI_<NAME>_MCP_*` in .env and .env.example,
- * add a folder here with a `create<Name>Extension`, and list it below.
+ * The MCP servers with code of their own, see the README. Any other server
+ * with `AI_<NAME>_MCP_URL` and `_TOKEN` set gets the generic module.
  */
-const SERVERS: Record<string, (config: McpServerConfig) => ToolExtension> = {
-  ROUTING: createRoutingExtension,
-};
+const MODULES: McpModule[] = [routing];
 
-/** @summary The extensions of the MCP servers that are configured. */
-export function readMcpExtensions(): ToolExtension[] {
+/**
+ * @summary The extensions of the MCP servers that are configured: those
+ * with a module and those found in the environment, sorted by name, so that
+ * the tool order doesn't depend on the order of the settings.
+ * @param env Taken for the tests. Defaults to process.env.
+ */
+export function readMcpExtensions(
+  env: Record<string, string | undefined> = process.env,
+  modules: McpModule[] = MODULES
+): ToolExtension[] {
+  const names = [
+    ...new Set([...modules.map((m) => m.name), ...listMcpServerNames(env)]),
+  ].sort();
   const extensions: ToolExtension[] = [];
-  for (const [name, create] of Object.entries(SERVERS)) {
-    const config = readMcpServerConfig(name);
+  for (const name of names) {
+    const setting = `AI_${name.toUpperCase()}_MCP`;
+    const config = readMcpServerConfig(name, env);
     if (config === null) {
-      const label = name.charAt(0) + name.slice(1).toLowerCase();
       logger.debug(
-        `${label} is off, as AI_${name}_MCP_URL or AI_${name}_MCP_TOKEN isn't set.`
+        `The ${name} MCP server is off, as ${setting}_URL or ${setting}_TOKEN isn't set.`
       );
       continue;
     }
@@ -32,12 +42,13 @@ export function readMcpExtensions(): ToolExtension[] {
     // show `mcp_result` events yet, see bridgeTool. Kept off until it does.
     if (config.exposure === "client") {
       logger.error(
-        `The ${config.name} MCP server is off: AI_${name}_MCP_EXPOSURE is "client", and the chat can't show such results yet.`
+        `The ${name} MCP server is off: ${setting}_EXPOSURE is "client", and the chat can't show such results yet.`
       );
       continue;
     }
+    const module = modules.find((m) => m.name === name) ?? genericModule(name);
     try {
-      extensions.push(create(config));
+      extensions.push(createExtension(module, config));
     } catch (error) {
       logger.error((error as Error).message);
     }

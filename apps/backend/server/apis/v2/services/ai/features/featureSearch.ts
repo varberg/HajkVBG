@@ -20,13 +20,6 @@ import type { Feature } from "./geojson.ts";
 import { representativePoint } from "./points.ts";
 import type { FieldFilter, FeatureSort } from "./wfsQuery.ts";
 
-// The routing modules use these through here
-export {
-  featureGeometry,
-  featurePoint,
-  resultGeometries,
-} from "./featureFetch.ts";
-
 const TOO_MANY_TO_SHOW = "Too many matches to show, narrow the search.";
 
 export interface SearchInput {

@@ -219,29 +219,15 @@ describe("a server with client exposure", () => {
 
 describe("readMcpExtensions", () => {
   test("turns off a server with client exposure, as the browser can't show its results yet", () => {
-    const names = ["URL", "TOKEN", "EXPOSURE"].map(
-      (n) => `AI_ROUTING_MCP_${n}`
-    );
-    const saved = names.map((name) => process.env[name]);
-    Object.assign(process.env, {
+    const env = {
       AI_ROUTING_MCP_URL: "http://127.0.0.1:1/mcp",
       AI_ROUTING_MCP_TOKEN: "token",
       AI_ROUTING_MCP_EXPOSURE: "client",
-    });
-    try {
-      assert.deepEqual(readMcpExtensions(), []);
-      assert.ok(
-        logged.some((line) => line.includes("can't show such results yet"))
-      );
-    } finally {
-      names.forEach((name, i) => {
-        if (saved[i] === undefined) {
-          delete process.env[name];
-        } else {
-          process.env[name] = saved[i];
-        }
-      });
-    }
+    };
+    assert.deepEqual(readMcpExtensions(env), []);
+    assert.ok(
+      logged.some((line) => line.includes("can't show such results yet"))
+    );
   });
 });
 
@@ -277,13 +263,13 @@ describe("a server that is down", () => {
     let now = 0;
     const { server: down, calls } = downServer();
     await assert.rejects(
-      callMcp(down, TOOL.name, {}, signal, () => now),
+      callMcp(down, TOOL.name, {}, signal, { now: () => now }),
       ToolError
     );
     assert.equal(calls(), 2);
     now = 59_999;
     await assert.rejects(
-      callMcp(down, TOOL.name, {}, signal, () => now),
+      callMcp(down, TOOL.name, {}, signal, { now: () => now }),
       ToolError
     );
     assert.equal(calls(), 2);
@@ -293,8 +279,8 @@ describe("a server that is down", () => {
     const { server: down, calls } = downServer(
       () => new McpError(ErrorCode.RequestTimeout, "Request timed out")
     );
-    await assert.rejects(callMcp(down, TOOL.name, {}, signal, () => 0));
-    await assert.rejects(callMcp(down, TOOL.name, {}, signal, () => 1));
+    await assert.rejects(callMcp(down, TOOL.name, {}, signal, { now: () => 0 }));
+    await assert.rejects(callMcp(down, TOOL.name, {}, signal, { now: () => 1 }));
     assert.equal(calls(), 2);
   });
 
@@ -302,28 +288,28 @@ describe("a server that is down", () => {
     const { server: up, calls } = downServer(
       () => new McpError(ErrorCode.InvalidParams, "Invalid arguments")
     );
-    await assert.rejects(callMcp(up, TOOL.name, {}, signal, () => 0));
+    await assert.rejects(callMcp(up, TOOL.name, {}, signal, { now: () => 0 }));
     assert.equal(up.downUntil, undefined);
-    await assert.rejects(callMcp(up, TOOL.name, {}, signal, () => 1));
+    await assert.rejects(callMcp(up, TOOL.name, {}, signal, { now: () => 1 }));
     assert.equal(calls(), 4);
   });
 
   test("is tried again after the minute", async () => {
     let now = 0;
     const { server: down, calls } = downServer();
-    await assert.rejects(callMcp(down, TOOL.name, {}, signal, () => now));
+    await assert.rejects(callMcp(down, TOOL.name, {}, signal, { now: () => now }));
     now = 60_000;
-    await assert.rejects(callMcp(down, TOOL.name, {}, signal, () => now));
+    await assert.rejects(callMcp(down, TOOL.name, {}, signal, { now: () => now }));
     assert.equal(calls(), 4);
   });
 
   test("is trusted again after a call that works", async () => {
     let now = 0;
     const { server: down, calls, bringUp } = downServer();
-    await assert.rejects(callMcp(down, TOOL.name, {}, signal, () => now));
+    await assert.rejects(callMcp(down, TOOL.name, {}, signal, { now: () => now }));
     now = 60_000;
     bringUp();
-    assert.deepEqual(await callMcp(down, TOOL.name, {}, signal, () => now), {
+    assert.deepEqual(await callMcp(down, TOOL.name, {}, signal, { now: () => now }), {
       ok: true,
     });
     assert.equal(down.downUntil, undefined);

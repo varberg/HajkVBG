@@ -1,6 +1,5 @@
-import { featurePoint } from "../../../features/featureSearch.ts";
-import { MAX_LABEL, ToolError } from "../../../toolSupport.ts";
-import type { JsonSchema, ToolContext } from "../../../tools.ts";
+import { MAX_LABEL, ToolError, featurePoint } from "../../moduleApi.ts";
+import type { JsonSchema, ToolContext } from "../../moduleApi.ts";
 
 /**
  * Takes the place of the server's Point, so that the model can give a feature

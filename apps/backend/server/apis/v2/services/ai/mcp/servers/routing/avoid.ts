@@ -1,10 +1,10 @@
 import {
+  MAX_LABEL,
+  ToolError,
   featureGeometry,
   resultGeometries,
-} from "../../../features/featureSearch.ts";
-import type { Geometry } from "../../../features/geojson.ts";
-import { MAX_LABEL, ToolError } from "../../../toolSupport.ts";
-import type { JsonSchema, ToolContext } from "../../../tools.ts";
+} from "../../moduleApi.ts";
+import type { Geometry, JsonSchema, ToolContext } from "../../moduleApi.ts";
 import { sridOf } from "./location.ts";
 
 /** The server's limit, for all areas of one call together */

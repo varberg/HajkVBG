@@ -1,4 +1,4 @@
-import type { JsonSchema, ToolContext } from "../../../tools.ts";
+import type { JsonSchema, ToolContext } from "../../moduleApi.ts";
 import { AVOID_SCHEMA, resolveAvoid } from "./avoid.ts";
 import { LOCATION_SCHEMA, resolveLocation } from "./location.ts";
 import type { Location } from "./location.ts";

@@ -22,12 +22,24 @@ export interface McpServer {
 }
 
 // The first call after a long pause sometimes times out while the next one
-// works, so a failed call is made once more on a new connection. The bridged
-// tools only read, which makes that safe.
+// works, so a failed call is made once more on a new connection. That is only
+// safe for tools that just read, so a tool that may change something passes
+// `attempts: 1`.
 const ATTEMPTS = 2;
 // After that, calls fail at once for a while, so that a server that never
 // answers doesn't cost every call its timeouts and the turn its time limit
 const DOWN_MS = 60_000;
+
+export interface CallOptions {
+  now?: () => number;
+  /** Calls before giving up, 2 by default. 1 for a tool that isn't read-only. */
+  attempts?: number;
+  /**
+   * Give a result that isn't a JSON object as `{ text }`, instead of failing.
+   * Many servers answer in plain text. Only with `model` exposure.
+   */
+  textResults?: boolean;
+}
 
 /**
  * @summary Call an MCP tool and give its structured result.
@@ -42,8 +54,9 @@ export async function callMcp(
   tool: string,
   args: Record<string, unknown>,
   signal: AbortSignal,
-  now: () => number = Date.now
+  options: CallOptions = {}
 ): Promise<Record<string, unknown>> {
+  const { now = Date.now, attempts = ATTEMPTS, textResults = false } = options;
   const hidden = server.exposure !== "model";
   if (server.downUntil !== undefined && now() < server.downUntil) {
     throw new ToolError(UNREACHABLE);
@@ -54,10 +67,11 @@ export async function callMcp(
       result = await server.connection.call(tool, args, signal);
     } catch (error) {
       signal.throwIfAborted();
-      if (attempt >= ATTEMPTS) {
+      if (attempt >= attempts) {
         const reason = hidden ? "" : `: ${(error as Error).message}`;
+        const times = attempts === 1 ? "" : ` ${attempts} times`;
         logger.warn(
-          `The ${server.name} tool "${tool}" failed ${ATTEMPTS} times${reason}`
+          `The ${server.name} tool "${tool}" failed${times}${reason}`
         );
         // A server that answered with an error is up, so only this call failed
         if (!isErrorAnswer(error)) {
@@ -79,6 +93,9 @@ export async function callMcp(
     );
   }
   if (result.structured === null) {
+    if (textResults && !hidden) {
+      return { text: result.text };
+    }
     throw new ToolError(hidden ? HIDDEN_ERROR : "The tool gave no result.");
   }
   return result.structured;
@@ -87,6 +104,20 @@ export async function callMcp(
 export interface BridgeOptions {
   server: McpServer;
   tool: McpToolInfo;
+  /**
+   * The name the model sees, such as with a prefix. The server is still
+   * called with the tool's own name.
+   */
+  name?: string;
+  /**
+   * False for a tool that may change something. It then runs as an `action`,
+   * in order with other tools, and is called once, without a retry.
+   */
+  readOnly?: boolean;
+  /** See CallOptions.textResults. */
+  textResults?: boolean;
+  /** Larger results, as JSON, are an error, so one tool can't use up a turn. */
+  maxResultLength?: number;
   /**
    * Required with `client` exposure, where nothing the server writes may reach
    * the model. Otherwise the server's own description is used.
@@ -117,8 +148,9 @@ export interface BridgeOptions {
  * @throws {Error} If a `client` server's tool has no description from Hajk
  */
 export function bridgeTool(options: BridgeOptions): Tool {
-  const { server, tool, prepare, view, keep } = options;
+  const { server, tool, prepare, view, keep, maxResultLength } = options;
   const now = options.now ?? Date.now;
+  const readOnly = options.readOnly ?? true;
   const hidden = server.exposure !== "model";
   if (hidden && options.description === undefined) {
     throw new Error(
@@ -128,8 +160,8 @@ export function bridgeTool(options: BridgeOptions): Tool {
   const inputSchema = toRegistrySchema(tool.inputSchema, options.replacements);
 
   return {
-    name: tool.name,
-    kind: "read",
+    name: options.name ?? tool.name,
+    kind: readOnly ? "read" : "action",
     description: options.description ?? tool.description,
     inputSchema,
     async run(input, context) {
@@ -137,13 +169,21 @@ export function bridgeTool(options: BridgeOptions): Tool {
         ? await prepare(input as Record<string, unknown>, inputSchema, context)
         : (input as Record<string, unknown>);
       const args = stripOmitted(prepared, tool.inputSchema);
-      const result = await callMcp(
-        server,
-        tool.name,
-        args,
-        context.signal,
-        now
-      );
+      const result = await callMcp(server, tool.name, args, context.signal, {
+        now,
+        attempts: readOnly ? ATTEMPTS : 1,
+        textResults: options.textResults,
+      });
+      if (maxResultLength !== undefined) {
+        const length = JSON.stringify(result).length;
+        if (length > maxResultLength) {
+          throw new ToolError(
+            hidden
+              ? HIDDEN_ERROR
+              : `The result is too large (${length} characters). Ask for less, such as with a narrower query.`
+          );
+        }
+      }
 
       const kept = hidden || (keep?.(result) ?? false);
       const resultId = kept

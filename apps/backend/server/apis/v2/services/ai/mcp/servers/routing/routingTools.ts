@@ -1,12 +1,20 @@
 import log4js from "log4js";
 
-import type { McpToolInfo } from "../../mcpClient.ts";
-import { UnsupportedSchemaError } from "../../mcpSchema.ts";
-import { bridgeTool, callMcp } from "../../mcpTools.ts";
-import type { McpServer } from "../../mcpTools.ts";
-import { NOT_FOUND, ToolError } from "../../../toolSupport.ts";
-import type { Rejection } from "../../../toolSupport.ts";
-import type { ShownRoute, Tool, ToolContext } from "../../../tools.ts";
+import {
+  NOT_FOUND,
+  ToolError,
+  UnsupportedSchemaError,
+  bridgeTool,
+  callMcp,
+} from "../../moduleApi.ts";
+import type {
+  McpServer,
+  McpToolInfo,
+  Rejection,
+  ShownRoute,
+  Tool,
+  ToolContext,
+} from "../../moduleApi.ts";
 import { AVOID_SCHEMA } from "./avoid.ts";
 import { LOCATION_SCHEMA, sridOf } from "./location.ts";
 import { prepareArgs } from "./prepare.ts";
@@ -144,7 +152,7 @@ async function routeFor(
       stored.tool,
       stored.args,
       context.signal,
-      now
+      { now }
     );
     if (!hasLink(result)) {
       throw new ToolError("The route can't be shown any more.");

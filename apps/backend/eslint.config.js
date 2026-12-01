@@ -57,5 +57,29 @@ export default defineConfig([
       ],
     },
   },
+  {
+    // An MCP module uses the chat only through mcp/moduleApi.ts, so that the
+    // core can change without it. The patterns match the import as written,
+    // so they only hold while a module's files sit directly in its folder.
+    files: ["server/apis/v2/services/ai/mcp/servers/*/**/*.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex: "^\\.\\./(?!\\.\\./moduleApi\\.ts$)",
+              message:
+                "An MCP module imports the chat only from ../../moduleApi.ts.",
+            },
+            {
+              regex: "^\\./[^/]+/",
+              message: "An MCP module has no subfolders, see the AI README.",
+            },
+          ],
+        },
+      ],
+    },
+  },
   prettierConfig, // disables ESLint rules that would conflict with Prettier
 ]);

@@ -28,6 +28,7 @@ const connection = createMcpConnection({
   token,
   timeoutMs: 15_000,
   exposure: "model",
+  tools: null,
 });
 
 try {

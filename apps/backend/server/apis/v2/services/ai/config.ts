@@ -1,3 +1,5 @@
+import log4js from "log4js";
+
 import {
   grabBoolean,
   grabNonNegativeInt,
@@ -10,6 +12,8 @@ import type { Exposure } from "./mcp/exposure.ts";
 export const DEFAULT_ANTHROPIC_MODEL = "claude-opus-5-5";
 export const DEFAULT_OPENAI_EMBEDDING_MODEL = "text-embedding-3-small";
 export const DEFAULT_VOYAGE_EMBEDDING_MODEL = "voyage-4";
+
+const logger = log4js.getLogger("service.ai.config");
 
 type Env = Record<string, string | undefined>;
 
@@ -86,26 +90,72 @@ export interface McpServerConfig {
   token: string;
   timeoutMs: number;
   exposure: Exposure;
+  /**
+   * From `AI_<NAME>_MCP_TOOLS`: the only tools to use, by the server's names.
+   * Null to use its read-only tools. Only for servers without their own code,
+   * see genericModule.ts.
+   */
+  tools: string[] | null;
+}
+
+const MCP_URL = /^AI_([A-Z0-9_]+)_MCP_URL$/;
+
+/**
+ * @summary The names of the MCP servers that have a URL set, as the `<NAME>`
+ * of `AI_<NAME>_MCP_URL`, in lower case.
+ * @param env Taken for the tests. Defaults to process.env.
+ */
+export const listMcpServerNames = (env: Env = process.env): string[] =>
+  Object.keys(env).flatMap((key) => {
+    const match = MCP_URL.exec(key);
+    return match !== null && read(key, env) !== undefined
+      ? [match[1].toLowerCase()]
+      : [];
+  });
+
+const DEFAULT_MCP_TIMEOUT_MS = 15_000;
+
+function readTimeout(name: string, env: Env): number {
+  const value = read(name, env);
+  if (value === undefined) {
+    return DEFAULT_MCP_TIMEOUT_MS;
+  }
+  const parsed = Number.parseInt(value);
+  if (Number.isInteger(parsed) && parsed > 0) {
+    return parsed;
+  }
+  logger.warn(
+    `Invalid value for ${name} in .env: "${value}". Falling back to ${DEFAULT_MCP_TIMEOUT_MS}.`
+  );
+  return DEFAULT_MCP_TIMEOUT_MS;
 }
 
 /**
  * @summary The settings of one MCP server, from `AI_<NAME>_MCP_*`, so that
  * every server has its own.
+ * @param env Taken for the tests. Defaults to process.env.
  * @returns Null if the URL or the token is missing, which turns it off
  */
-export function readMcpServerConfig(name: string): McpServerConfig | null {
+export function readMcpServerConfig(
+  name: string,
+  env: Env = process.env
+): McpServerConfig | null {
   const prefix = `AI_${name.toUpperCase()}_MCP_`;
-  const url = read(`${prefix}URL`);
-  const token = read(`${prefix}TOKEN`);
+  const url = read(`${prefix}URL`, env);
+  const token = read(`${prefix}TOKEN`, env);
   if (!url || !token) {
     return null;
   }
+  const tools = read(`${prefix}TOOLS`, env)
+    ?.split(/[\s,]+/)
+    .filter((tool) => tool !== "");
   return {
     name: name.toLowerCase(),
     url,
     token,
-    timeoutMs: grabPositiveInt(`${prefix}TIMEOUT_MS`, 15_000),
-    exposure: readExposure(process.env[`${prefix}EXPOSURE`]),
+    timeoutMs: readTimeout(`${prefix}TIMEOUT_MS`, env),
+    exposure: readExposure(env[`${prefix}EXPOSURE`]),
+    tools: tools === undefined || tools.length === 0 ? null : tools,
   };
 }
 
