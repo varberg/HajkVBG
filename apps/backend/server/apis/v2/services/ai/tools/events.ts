@@ -50,8 +50,8 @@ export type ToolEvent =
   | { type: "action"; action: "clear_features" }
   | {
       /**
-       * Results for the client module named `module` to show, such as routes
-       * from mcp/servers/routing. What the items hold is up to the module.
+       * Results for the client module named `module` to show, which is the
+       * name of an MCP server. What the items hold is up to the module.
        */
       type: "action";
       action: "show_result";

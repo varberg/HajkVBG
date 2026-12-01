@@ -88,7 +88,7 @@ export const featureTools: Tool[] = [
     name: "clear_features",
     kind: "action",
     description:
-      "Clear the Search panel and remove all search results, and any route, from the map, the same way as the user clearing the search. It always clears everything, also what the user searched for themselves, and can't remove only some of the features.",
+      "Clear the Search panel and remove all search results, and all else the chat drew, from the map, the same way as the user clearing the search. It always clears everything, also what the user searched for themselves, and can't remove only some of the features.",
     inputSchema: object({}),
     run: () => ({
       result: { cleared: true },
