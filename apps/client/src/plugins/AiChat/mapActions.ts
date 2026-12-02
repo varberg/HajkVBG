@@ -1,9 +1,7 @@
 import type Feature from "ol/Feature";
-import GeoJSON from "ol/format/GeoJSON";
 import type OlMap from "ol/Map";
 
 import type LayerControlModel from "../../models/LayerControlModel";
-import type SearchModel from "../../models/SearchModel";
 import type ToolControlModel from "../../models/ToolControlModel";
 
 import type { ChatStore } from "./chatStore";
@@ -13,6 +11,8 @@ import {
   downloadFeatures,
   hasGpxContent,
 } from "./exportDrawn";
+import { FeatureLayer, readFeatures } from "./featureLayer";
+import type { ShownFeature } from "./featureLayer";
 import type { AnswerHandle, ModuleInstance } from "./modules/types";
 import type {
   AiChatApp,
@@ -23,7 +23,7 @@ import type {
   McpResultEvent,
   Preset,
   ResultAction,
-  SearchSource,
+  ShownFeatures,
 } from "./types";
 
 interface MapActionsOptions {
@@ -31,8 +31,50 @@ interface MapActionsOptions {
   map: OlMap;
   /** The chat modules, by id, see modules/index.ts */
   modules: ReadonlyMap<string, ModuleInstance>;
-  /** Where the notices and the download state of each answer go */
+  /** Where each answer's notices, shown features and downloads go */
   store: Pick<ChatStore, "addNotice" | "updateMessage">;
+}
+
+/**
+ * Tools that act on any map click while their window is open, without taking
+ * `map.clickLock`, so a row under an answer must not click for infoclick then
+ */
+const CLICKING_TOOLS = ["attributeeditor", "routing", "kir", "fir"];
+
+/** The same for a feature in every result, also without a stable id */
+const keyOf = (feature: Feature) =>
+  (feature as ShownFeature).shownKey ?? feature.getId();
+
+/**
+ * @summary The sets with the added ones, by source, without showing a feature
+ * twice. New arrays, so that the answer re-renders.
+ */
+function mergeSets(
+  before: ShownFeatures[],
+  added: ShownFeatures[]
+): ShownFeatures[] {
+  const merged = before.map((set) => ({ ...set, features: [...set.features] }));
+  added.forEach(({ source, features }) => {
+    let set = merged.find((s) => s.source.id === source.id);
+    if (set === undefined) {
+      set = { source, features: [] };
+      merged.push(set);
+    }
+    const keys = new Set(set.features.map(keyOf));
+    set.features.push(
+      ...features.filter((feature) => {
+        const key = keyOf(feature);
+        if (key === undefined) {
+          return true;
+        }
+        // Also a repeat within the added ones
+        const repeat = keys.has(key);
+        keys.add(key);
+        return !repeat;
+      })
+    );
+  });
+  return merged;
 }
 
 /**
@@ -49,8 +91,8 @@ export class MapActions {
   #presets: Preset[];
   /** What each answer drew, by its id, for the downloads */
   #drawn = new Map<number, DrawnItems>();
-  /** Whether this conversation has put results in Search, that are still there */
-  #searchShown = false;
+  /** The features from show_features, which never touch Search */
+  #featureLayer: FeatureLayer;
 
   constructor({ app, map, modules, store }: MapActionsOptions) {
     this.#app = app;
@@ -59,6 +101,11 @@ export class MapActions {
     this.#store = store;
     this.#layerControl = app.layerControl;
     this.#toolControl = app.toolControl;
+    this.#featureLayer = new FeatureLayer(
+      map,
+      app.plugins.search?.options ?? {},
+      () => !CLICKING_TOOLS.some((id) => this.#toolControl.isToolVisible(id))
+    );
     const { tools } = app.config.mapConfig as {
       tools: Array<{ type: string; options?: { presetList?: Preset[] } }>;
     };
@@ -73,16 +120,27 @@ export class MapActions {
   }
 
   /**
-   * @summary Remove what the modules and the search results drew.
-   * @description Search is only cleared if the chat put results there, so that
-   * a search the user made without the chat is left alone.
+   * @summary Remove what the modules and show_features drew. The user's own
+   * searches are left alone.
    */
   clearMap(): void {
     this.#modules.forEach((module) => module.clear());
-    if (this.#searchShown && this.#getSearchModel() !== null) {
-      this.#app.globalObserver.publish("search.clearResults");
+    this.#featureLayer.clear();
+  }
+
+  /**
+   * @summary Zoom to a feature that an answer showed, and open its info. If
+   * the map no longer shows it, the answer's features are shown again first.
+   */
+  focusFeature(answerId: number, feature: Feature): void {
+    if (!this.#featureLayer.contains(feature)) {
+      const drawn = this.#drawn.get(answerId);
+      if (drawn === undefined) {
+        return;
+      }
+      this.#featureLayer.show(drawn.features, { fit: false });
     }
-    this.#searchShown = false;
+    this.#featureLayer.focus(feature);
   }
 
   /**
@@ -156,13 +214,9 @@ export class MapActions {
         this.#showResult(action, answerId, signal);
         break;
       case "clear_features":
-        if (this.#getSearchModel() === null) {
-          this.#store.addNotice(answerId, UI_STRINGS.searchUnavailable);
-        } else {
-          // Asked for, so whatever is in Search goes, the user's own too
-          this.#searchShown = true;
-        }
         this.clearMap();
+        // Or a later show_features in this answer would bring them back
+        this.#setShown(answerId, []);
         break;
       default: {
         // Fails to compile when an action is added to ChatAction but not here
@@ -172,14 +226,6 @@ export class MapActions {
         this.#store.addNotice(answerId, UI_STRINGS.eventFailed);
       }
     }
-  }
-
-  /** The search model exists even if Search isn't there, see App.jsx */
-  #getSearchModel(): SearchModel | null {
-    const search = this.#app.plugins.search;
-    return search && search.options.renderElsewhere !== true
-      ? (this.#app.searchModel ?? null)
-      : null;
   }
 
   #addDrawn(
@@ -202,39 +248,27 @@ export class MapActions {
     }));
   }
 
+  /**
+   * @summary Show the features on the map, with those that the answer showed
+   * before, and list them under the answer.
+   */
   #showFeatures(sets: FeatureSet[], answerId: number): void {
-    const searchModel = this.#getSearchModel();
-    if (searchModel === null) {
-      this.#store.addNotice(answerId, UI_STRINGS.searchUnavailable);
+    const added = sets
+      .map((set) => ({ source: set.source, features: readFeatures(set) }))
+      .filter(({ features }) => features.length > 0);
+    if (added.length === 0) {
       return;
     }
+    const before = this.#drawn.get(answerId)?.features ?? [];
+    const shown = mergeSets(before, added);
+    this.#setShown(answerId, shown);
+    this.#featureLayer.show(shown);
+  }
 
-    const sources: SearchSource[] = searchModel.getSources();
-    const format = new GeoJSON();
-    const results = sets.map(({ source, featureCollection }) => ({
-      // A source for the chat only isn't in Search, so the backend sends along
-      // what the panel needs. Search's own has more, such as secondary labels.
-      source: sources.find(({ id }) => id === source.id) ?? source,
-      origin: "WFS" as const,
-      value: {
-        features: (format.readFeatures(featureCollection) as Feature[]).map(
-          // Not a property, which would end up in the infobox and in exports.
-          // Search's FeatureStyle then draws the points with the marker.
-          (feature) => Object.assign(feature, { useMarkerIcon: true })
-        ),
-      },
-    }));
-
-    if (results.length > 0) {
-      this.#app.globalObserver.publish(
-        "search.showFeatureCollections",
-        results
-      );
-      this.#searchShown = true;
-      this.#addDrawn(answerId, ({ features }) => ({
-        features: [...features, ...results.flatMap((r) => r.value.features)],
-      }));
-    }
+  /** What the answer lists under it, and offers to download */
+  #setShown(answerId: number, shown: ShownFeatures[]): void {
+    this.#addDrawn(answerId, () => ({ features: shown }));
+    this.#store.updateMessage(answerId, () => ({ features: shown }));
   }
 
   /**

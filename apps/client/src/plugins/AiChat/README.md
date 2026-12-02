@@ -122,20 +122,46 @@ Stopping an answer aborts the fetch, which makes Backend discard the turn.
 
 ### Actions
 
-| Action                         | What the client does                                                 |
-| ------------------------------ | -------------------------------------------------------------------- |
-| `set_layer_visibility`         | `layerControl.setLayerVisibility()` per id                           |
-| `set_background`               | `layerControl.showLayer()`                                           |
-| `open_plugin` / `close_plugin` | `toolControl.showTool()` / `hideTool()`                              |
-| `go_to_place`                  | Publishes `preset.selectPreset` with the preset from the map config  |
-| `show_features`                | Publishes `search.showFeatureCollections`, so results show in Search |
-| `clear_features`               | Clears what the modules drew and the Search results                  |
-| `show_result`                  | Hands the items to the module named in `module`, see below           |
+| Action                         | What the client does                                                |
+| ------------------------------ | ------------------------------------------------------------------- |
+| `set_layer_visibility`         | `layerControl.setLayerVisibility()` per id                          |
+| `set_background`               | `layerControl.showLayer()`                                          |
+| `open_plugin` / `close_plugin` | `toolControl.showTool()` / `hideTool()`                             |
+| `go_to_place`                  | Publishes `preset.selectPreset` with the preset from the map config |
+| `show_features`                | Draws the features in the chat's own layers, see below              |
+| `clear_features`               | Clears what the modules and `show_features` drew, never Search      |
+| `show_result`                  | Hands the items to the module named in `module`, see below          |
 
 A client that gets an action or event it doesn't know warns in the console and
 carries on, so Backend can be upgraded first.
 
 ## Features worth knowing
+
+### Shown features
+
+`show_features` never touches Search. `FeatureLayer` (`featureLayer.ts`) draws
+the features in system layers of its own, one per source, with Search's style
+and markers, and zooms to them (capped by Search's `fitToResultMaxZoom`, or
+16). The layers are `queryable`, with the source's caption and infobox as
+`layerInfo`, so a click on a feature opens the normal infoclick window, with
+the new and the legacy viewer alike. A second `show_features` in the same
+answer adds to what the answer showed. A new answer replaces it.
+
+Under the answer, "Visar N objekt" expands to a list of the features. A row
+zooms to its feature, and clicks it by dispatching a `singleclick` on the map,
+so infoclick opens as for a real click (WMS hits on that spot included). If a
+later answer replaced the features, the answer's own are shown again first.
+Other tools would act on that click too, so the row only zooms while a tool
+holds `map.clickLock` (such as Sketch), or while AttributeEditor, Routing, Kir
+or Fir is open, which act on clicks without the lock (`CLICKING_TOOLS` in
+`mapActions.ts`).
+
+Backend sends a key per feature that is the same in every result, also for a
+source without stable ids, so a feature shown twice in one answer is listed
+once.
+
+Number ids become strings, since infoclick splits feature ids as strings and a
+number throws there.
 
 ### Shared drawings
 
@@ -207,6 +233,7 @@ answers have replaced it on the map. What the modules drew comes from their
 | `chatTransport.ts`                     | The POST, error codes, and parsing events                   |
 | `sse.ts`                               | Server-sent events over `fetch` (`EventSource` can't POST)  |
 | `mapActions.ts`                        | Runs actions on the map, keeps what each answer drew        |
+| `featureLayer.ts`                      | The layers of `show_features`, zooming and clicking a row   |
 | `drawnFeatures.ts`                     | Reads Sketch drawings to share                              |
 | `personalNumbers.ts`                   | Masks personal numbers before a question is sent            |
 | `exportDrawn.ts`                       | KML, GPX and GeoJSON downloads                              |
@@ -215,6 +242,7 @@ answers have replaced it on the map. What the modules drew comes from their
 | `SuggestionList.tsx`                   | Questions to send with a click                              |
 | `ChatMessageItem.tsx`                  | One message, with its Markdown, layers, cards and notices   |
 | `LayerResultList.tsx`                  | The layer list under an answer                              |
+| `FeatureResultList.tsx`                | The list of shown features under an answer                  |
 | `DownloadMenu.tsx`                     | The download menu                                           |
 | `DrawnToggle.tsx`                      | The "share drawings" switch                                 |
 | `constants.ts`                         | All user-facing text, error texts, limits                   |

@@ -28,12 +28,15 @@ export const UI_STRINGS = {
   thinking: "Tänker…",
   goToPlace: "Gå till",
   layerList: "Lager från svaret",
+  featureList: "Objekt från svaret",
+  featureCount: (count: number) =>
+    count === 1 ? "Visar 1 objekt" : `Visar ${count} objekt`,
+  noGeometry: "Saknar läge på kartan",
   conversationRestarted:
     "Den förra konversationen hade upphört, så frågan skickades som en ny konversation.",
   truncated: "Svaret blev för långt och är avkortat.",
   pluginUnavailable: "Verktyget kunde inte öppnas.",
   placeUnavailable: "Platsen kunde inte visas.",
-  searchUnavailable: "Sökningen är inte tillgänglig i den här kartan.",
   eventFailed: "En del av svaret kunde inte visas.",
   downloadLabel: "Ladda ner svarets kartdata",
   nothingToDownload: "Det fanns inget att ladda ner.",
@@ -72,7 +75,7 @@ export const TOOL_STATUS: Record<string, string> = {
   go_to_place: "Går till platsen…",
   search_features: "Söker i kartans data…",
   show_features: "Visar träffarna på kartan…",
-  clear_features: "Rensar sökresultaten…",
+  clear_features: "Rensar kartan…",
 };
 
 const GENERIC_ERROR = "Det gick inte att få ett svar. Försök igen senare.";

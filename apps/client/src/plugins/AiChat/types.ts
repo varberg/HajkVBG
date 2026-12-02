@@ -1,8 +1,8 @@
 import type Feature from "ol/Feature";
 import type OlMap from "ol/Map";
+import type { ReactNode } from "react";
 
 import type LayerControlModel from "../../models/LayerControlModel";
-import type SearchModel from "../../models/SearchModel";
 import type ToolControlModel from "../../models/ToolControlModel";
 import type { HajkApp } from "../../types/hajk";
 import type AiChatModel from "./AiChatModel";
@@ -31,8 +31,6 @@ export interface AiChatOptions {
 export type AiChatApp = HajkApp & {
   layerControl: LayerControlModel;
   toolControl: ToolControlModel;
-  /** Set if Search is in the map config, even if it isn't rendered */
-  searchModel?: SearchModel;
   plugins: {
     search?: {
       options: { renderElsewhere?: boolean; [key: string]: unknown };
@@ -69,12 +67,35 @@ export interface ChatMessageItemProps {
   layerControl: LayerControlModel;
   onGoToPlace: (name: string) => void;
   onDownload: (answerId: number, format: DownloadFormat) => void;
+  /** Zoom to a feature from the answer, and show its info */
+  onFocusFeature: (answerId: number, feature: Feature) => void;
 }
 
 export interface DownloadMenuProps {
   /** False if all that was drawn are areas, which GPX can't hold */
   gpx: boolean;
   onDownload: (format: DownloadFormat) => void;
+}
+
+export interface FeatureResultListProps {
+  sets: ShownFeatures[];
+  onFocus: (feature: Feature) => void;
+  /** At the end of the toggle's row, such as the download menu */
+  action?: ReactNode;
+}
+
+export interface FeatureGroupProps {
+  set: ShownFeatures;
+  /** Whether to head the group with the source's caption */
+  withCaption: boolean;
+  onFocus: (feature: Feature) => void;
+}
+
+export interface FeatureRowProps {
+  feature: Feature;
+  /** Shown if the feature's display fields are all empty */
+  caption: string;
+  onFocus: (feature: Feature) => void;
 }
 
 export interface LayerResultListProps {
@@ -105,10 +126,24 @@ export type PluginAction =
 
 export type PlaceAction = { action: "go_to_place"; place: string };
 
+/** What the chat's feature layer and infoclick need to show a source */
+export interface ShownSource {
+  id: string;
+  caption: string;
+  displayFields: string[];
+  /** The infoclick template, in the same format as Search's infobox */
+  infobox: string | null;
+}
+
 /** GeoJSON in the map's projection, with all the properties of the features */
 export interface FeatureSet {
-  source: SearchSource;
+  source: ShownSource;
   featureCollection: object;
+  /**
+   * One per feature, the same in every result, also for a feature without a
+   * stable id, so that a feature shown twice in an answer is listed once
+   */
+  keys?: string[];
 }
 
 export type FeatureAction =
@@ -156,19 +191,6 @@ export interface Preset {
   presetUrl: string;
 }
 
-// ---- What Search shows, see components/Search/Search.jsx ----
-
-export interface SearchSource {
-  id: string;
-  [key: string]: unknown;
-}
-
-export interface SearchResult {
-  source: SearchSource;
-  origin: "WFS";
-  value: { features: Feature[] };
-}
-
 // ---- The state of the chat ----
 
 export interface ChatMessage {
@@ -180,6 +202,8 @@ export interface ChatMessage {
   /** A question only: whether personal numbers were masked in it */
   personalNumberMasked: boolean;
   layers: PresentedLayer[];
+  /** The features the answer showed on the map, by source, see FeatureLayer */
+  features: ShownFeatures[];
   /** Follow-up questions, shown under the latest answer only */
   suggestions: string[];
   /** What each module shows under the answer, by module id, see AnswerCards */
@@ -197,7 +221,13 @@ export type DownloadFormat = "kml" | "gpx" | "geojson";
 export interface DrawnItems {
   /** What each module drew, by module id, for its `downloads` and `exportFeatures` */
   modules: Record<string, unknown>;
-  /** The ones given to Search. Search sets their `featureTitle`. */
+  /** The features shown on the map, by source, with their `featureTitle` set */
+  features: ShownFeatures[];
+}
+
+/** Features from one source, see featureLayer.ts */
+export interface ShownFeatures {
+  source: ShownSource;
   features: Feature[];
 }
 

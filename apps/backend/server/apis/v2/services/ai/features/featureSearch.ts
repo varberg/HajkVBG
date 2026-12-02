@@ -195,7 +195,7 @@ export async function showFeatures(
   let room = MAX_FEATURES;
   const collections = [...bySource].flatMap(([id, source]) => {
     const { connection, features } = source;
-    const kept = [...features.values()].slice(0, room);
+    const kept = [...features].slice(0, room);
     room -= kept.length;
     return kept.length === 0
       ? []
@@ -209,8 +209,9 @@ export async function showFeatures(
             },
             featureCollection: {
               type: "FeatureCollection" as const,
-              features: kept,
+              features: kept.map(([, feature]) => feature),
             },
+            keys: kept.map(([key]) => key),
           },
         ];
   });

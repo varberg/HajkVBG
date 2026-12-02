@@ -4,7 +4,7 @@ import { PAGE_SIZE } from "../toolSupport.ts";
 import { define, idList, nullable, object, offsetSchema } from "./schema.ts";
 import type { Tool } from "./types.ts";
 
-/** Search the feature sources, and show the features in the Search panel. */
+/** Search the feature sources, and show the features on the map. */
 export const featureTools: Tool[] = [
   define<SearchInput>({
     name: "search_features",
@@ -74,7 +74,7 @@ export const featureTools: Tool[] = [
     name: "show_features",
     kind: "action",
     description:
-      "Show features from earlier searches in the Search panel and on the map, which also zooms there. Replaces what the panel showed before. Always check `shown`, `truncated` and `rejected` before telling the user what happened.",
+      "Show features from earlier searches on the map, which also zooms there, and in a list under the answer. Clicking one shows its info. Replaces what the chat showed in earlier answers. Always check `shown`, `truncated` and `rejected` before telling the user what happened.",
     inputSchema: object({
       result_ids: idList("The `resultId` of the searches to show."),
       feature_ids: nullable(
@@ -88,7 +88,7 @@ export const featureTools: Tool[] = [
     name: "clear_features",
     kind: "action",
     description:
-      "Clear the Search panel and remove all search results, and all else the chat drew, from the map, the same way as the user clearing the search. It always clears everything, also what the user searched for themselves, and can't remove only some of the features.",
+      "Remove the features the chat showed, and everything else it drew, from the map. Doesn't touch the user's own searches. Can't remove only some of them.",
     inputSchema: object({}),
     run: () => ({
       result: { cleared: true },

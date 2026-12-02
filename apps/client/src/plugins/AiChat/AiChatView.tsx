@@ -165,6 +165,7 @@ function AiChatView({
             modules={model.modules}
             onGoToPlace={model.goToPlace}
             onDownload={model.download}
+            onFocusFeature={model.focusFeature}
           />
         ))}
         {suggestions.length > 0 && (

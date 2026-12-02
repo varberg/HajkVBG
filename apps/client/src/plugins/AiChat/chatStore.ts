@@ -55,6 +55,7 @@ export class ChatStore {
       drawnShared: 0,
       personalNumberMasked: false,
       layers: [],
+      features: [],
       suggestions: [],
       modules: {},
       download: null,

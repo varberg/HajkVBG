@@ -1,3 +1,4 @@
+import type Feature from "ol/Feature";
 import type OlMap from "ol/Map";
 
 import type LayerControlModel from "../../models/LayerControlModel";
@@ -101,6 +102,10 @@ export default class AiChatModel {
   /** See MapActions.download */
   download = (answerId: number, format: DownloadFormat): void =>
     this.#actions.download(answerId, format);
+
+  /** See MapActions.focusFeature */
+  focusFeature = (answerId: number, feature: Feature): void =>
+    this.#actions.focusFeature(answerId, feature);
 
   /** See MapActions.goToPlace */
   goToPlace = (name: string): boolean => this.#actions.goToPlace(name);

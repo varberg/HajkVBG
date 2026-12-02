@@ -17,8 +17,9 @@ export interface PresentedLayer {
 export type PluginAction = "open_plugin" | "close_plugin";
 
 /**
- * What the Search panel needs to show a source. It's sent along, as a source for
- * the chat only isn't among the sources of Search in the client.
+ * What the chat's hit layer and infoclick need to show a source. The client's
+ * layer for the source gets the caption, and the infobox as its infoclick
+ * template, which has the same format.
  */
 export interface ShownSource {
   id: string;
@@ -27,10 +28,15 @@ export interface ShownSource {
   infobox: string | null;
 }
 
-/** Features for the Search panel, with all properties so that the infobox works. */
+/** Features for the chat's hit layer, with all properties for the infobox. */
 export interface FeatureSet {
   source: ShownSource;
   featureCollection: { type: "FeatureCollection"; features: Feature[] };
+  /**
+   * One per feature, the same in every result, also for a feature without a
+   * stable id, so that the client lists a feature shown twice in an answer once.
+   */
+  keys: string[];
 }
 
 export type ToolEvent =

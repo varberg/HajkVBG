@@ -10,6 +10,7 @@ import { customComponentsForReactMarkdown } from "../../utils/customComponentsFo
 
 import { UI_STRINGS } from "./constants";
 import DownloadMenu from "./DownloadMenu";
+import FeatureResultList from "./FeatureResultList";
 import LayerResultList from "./LayerResultList";
 import type { ChatMessageItemProps } from "./types";
 
@@ -36,6 +37,7 @@ function ChatMessageItem({
   modules,
   onGoToPlace,
   onDownload,
+  onFocusFeature,
 }: ChatMessageItemProps) {
   if (message.role === "user") {
     return (
@@ -74,6 +76,13 @@ function ChatMessageItem({
     );
   }
 
+  const download = message.download !== null && (
+    <DownloadMenu
+      gpx={message.download.gpx}
+      onDownload={(format) => onDownload(message.id, format)}
+    />
+  );
+
   return (
     <Stack spacing={1} sx={{ overflowWrap: "anywhere" }}>
       {message.notices.map((notice) => (
@@ -109,11 +118,19 @@ function ChatMessageItem({
           <AnswerCards key={id} data={data} instance={instance} />
         );
       })}
-      {message.download !== null && (
-        <DownloadMenu
-          gpx={message.download.gpx}
-          onDownload={(format) => onDownload(message.id, format)}
+      {message.features.length > 0 ? (
+        <FeatureResultList
+          sets={message.features}
+          onFocus={(feature) => onFocusFeature(message.id, feature)}
+          action={download}
         />
+      ) : (
+        // On the right, as next to the feature list
+        download && (
+          <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
+            {download}
+          </Box>
+        )
       )}
       {message.layers.length > 0 && (
         <LayerResultList

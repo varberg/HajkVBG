@@ -11,7 +11,7 @@ import { Style } from "ol/style";
 import FeatureStyle from "../../components/Search/utils/FeatureStyle";
 
 import type { ModuleInstance } from "./modules/types";
-import type { DownloadFormat, DrawnItems } from "./types";
+import type { DownloadFormat, DrawnItems, ShownFeatures } from "./types";
 
 /**
  * @summary Download what an answer drew on the map, as KML, GPX or GeoJSON.
@@ -33,13 +33,17 @@ const FILES: Record<DownloadFormat, { type: string; extension: string }> = {
 const isArea = (feature: Feature) =>
   /Polygon$/.test(feature.getGeometry()?.getType() ?? "");
 
-/** Whether a GPX file would have any of the search results in it */
-export const hasGpxContent = (features: Feature[]): boolean =>
-  features.some((feature) => !isArea(feature));
+/** Whether a GPX file would have any of the shown features in it */
+export const hasGpxContent = (sets: ShownFeatures[]): boolean =>
+  sets.some(({ features }) =>
+    features.some(
+      (feature) => feature.getGeometry() !== undefined && !isArea(feature)
+    )
+  );
 
 /**
  * @returns Copies of what was drawn, with a name and a plain style each: what
- * each module gives for `format`, then the search results.
+ * each module gives for `format`, then the features the chat showed.
  */
 export function collectFeatures(
   drawn: DrawnItems,
@@ -53,9 +57,10 @@ export function collectFeatures(
       : (module.exportFeatures?.(drawn.modules[id], format) ?? [])
   );
 
-  // The same style as Search gives them on the map
+  // The same style as they have on the map, see featureLayer.ts
   const featureStyle = new FeatureStyle(searchOptions);
-  const features = drawn.features.map((original) => {
+  const shown = drawn.features.flatMap(({ features }) => features);
+  const features = shown.map((original) => {
     const copy = original.clone();
     const title = (original as Feature & { featureTitle?: string })
       .featureTitle;

@@ -56,7 +56,7 @@ const FEATURE_INSTRUCTIONS = `Searching features:
 - When a result is truncated, say so. When \`total\` is above \`reachable\`, don't page through the result: narrow the search, or give the count.
 - If a search for one thing gives several matches, such as the entrances 12a to 12j, show them all with show_features and say how many there are, instead of picking one.
 - When your answer is about specific features, call show_features with them before you answer, without waiting to be asked, so that the user sees them on the map. Also show the place the user asked about, such as the address used in \`near\`, by giving the \`resultId\` of both searches, so that the user sees the answer and the place together. Give \`feature_ids\` when the answer is about only some of the matches, and then include the id of that place too. Don't call it for plain counts. Report what actually happened from the tool result.
-- When the user asks to clear or remove what is shown, use clear_features. It clears all search results, so say so if the user only asked to remove some of them.`;
+- When the user asks to clear or remove what is shown, use clear_features. It removes everything the chat showed, so say so if the user only asked to remove some of it.`;
 
 // Only on maps that take them, see drawn.ts
 const DRAWN_INSTRUCTIONS = `Drawn features:

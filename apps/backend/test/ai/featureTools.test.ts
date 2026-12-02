@@ -724,6 +724,18 @@ describe("search_features", () => {
       );
     });
 
+    test("sends the same keys when shown again, for the client", async () => {
+      const { wfs } = viewWfs();
+      const ctx = context(wfs);
+      const a = (await search(ctx)).result.resultId;
+      const b = (await search(ctx)).result.resultId;
+      const keysOf = async (resultId: string) =>
+        shownEvent((await show(ctx, [resultId])).events).collections[0].keys;
+      const first = await keysOf(a);
+      assert.equal(first.length, 2);
+      assert.deepEqual(await keysOf(b), first);
+    });
+
     test("rejects an id that matches no feature", async () => {
       const { wfs } = viewWfs();
       const ctx = context(wfs);
@@ -848,6 +860,7 @@ describe("show_features", () => {
             "<style>td{color:red}</style>{gata} {adat|date} {kod@@documenthandler} {{if villkor}}{the_geom}{{/if}}",
         },
         featureCollection: { type: "FeatureCollection", features: [row] },
+        keys: ["adress.1"],
       },
     ]);
     assert.equal(
